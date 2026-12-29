@@ -1,7 +1,7 @@
-import type { AuthSessionResponse, AuthTokenPair, DeviceDTO, PublicUserDTO } from "@narayan-chat/shared";
+import type { AuthTokenPair, DeviceDTO, PublicUserDTO } from "@narayan-chat/shared";
 
-const SESSION_KEY = "narayan_chat_web_session_v1";
 const DEVICE_ID_KEY = "narayan_chat_web_device_id_v1";
+const LEGACY_SESSION_KEY = "narayan_chat_web_session_v1";
 
 export interface StoredWebSession {
   user: PublicUserDTO;
@@ -9,6 +9,13 @@ export interface StoredWebSession {
   tokens: AuthTokenPair;
 }
 
+/**
+ * Phase 12 Security Upgrade:
+ * - Access tokens live strictly in React memory (never persisted to localStorage).
+ * - Rotating refresh tokens live exclusively in an `HttpOnly; SameSite=Strict` cookie
+ *   (`nc_refresh`, Path=/api/v1/auth) managed by the server (`X-Client-Transport: web-cookie`).
+ * - Only the random device identifier is kept in localStorage so reloads reuse the same device.
+ */
 export function getOrCreateWebDeviceId(): string {
   try {
     const existing = window.localStorage.getItem(DEVICE_ID_KEY);
@@ -27,32 +34,27 @@ export function getOrCreateWebDeviceId(): string {
   }
 }
 
-export function loadStoredSession(): StoredWebSession | null {
+/**
+ * Removes any legacy Phase 11A-11D token blob that may have been left in localStorage.
+ */
+export function purgeLegacyLocalStorageSession(): void {
   try {
-    const raw = window.localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredWebSession;
-    if (!parsed?.user?.id || !parsed?.device?.deviceId || !parsed?.tokens?.accessToken) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export function saveStoredSession(session: AuthSessionResponse): void {
-  try {
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-export function clearStoredSession(): void {
-  try {
-    window.localStorage.removeItem(SESSION_KEY);
+    window.localStorage.removeItem(LEGACY_SESSION_KEY);
   } catch {
     // Ignore storage errors
   }
+}
+
+/**
+ * Wipes the Signal SDK's shared single-origin IndexedDB (`signal-protocol-storage`)
+ * so switching accounts on the same browser never mixes Signal identity/session state.
+ */
+export async function clearSignalIndexedDb(): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  await new Promise<void>((resolve) => {
+    const req = indexedDB.deleteDatabase("signal-protocol-storage");
+    req.onsuccess = () => resolve();
+    req.onerror = () => resolve();
+    req.onblocked = () => resolve();
+  });
 }

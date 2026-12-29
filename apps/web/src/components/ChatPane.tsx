@@ -8,14 +8,29 @@ import {
   Clock,
   Flag,
   Lock,
+  Mic,
+  Paperclip,
+  Phone,
   Send,
   ShieldCheck,
+  Square,
   UserMinus,
   UserPlus,
   Users,
+  Video,
   X
 } from "lucide-react";
+import { parseMediaDescriptorFromE2EE } from "@narayan-chat/crypto";
+import type { CallType } from "@narayan-chat/shared";
 import { useApp } from "../store/AppContext";
+import {
+  encryptAndUploadMedia,
+  encryptAndUploadVoice,
+  startBrowserVoiceRecording,
+  type ActiveVoiceRecording
+} from "../services/mediaClient";
+import { CallModal } from "./CallModal";
+import { EncryptedMediaBubble } from "./EncryptedMediaBubble";
 import { SafetyNumberModal } from "./SafetyNumberModal";
 
 function formatMsgTime(iso: string): string {
@@ -26,6 +41,9 @@ export function ChatPane() {
   const {
     session,
     api,
+    socket,
+    incomingCall,
+    clearIncomingCall,
     e2eeNote,
     selectedThread,
     selectThread,
@@ -46,6 +64,9 @@ export function ChatPane() {
 
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [activeCallType, setActiveCallType] = useState<CallType | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSafety, setShowSafety] = useState(false);
   const [showGroupDrawer, setShowGroupDrawer] = useState(false);
@@ -53,6 +74,8 @@ export function ChatPane() {
   const [notice, setNotice] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const voiceRecRef = useRef<ActiveVoiceRecording | null>(null);
 
   const threadId = selectedThread?.id ?? null;
   const messages = threadId ? (messagesByThread[threadId] ?? []) : [];
@@ -142,6 +165,75 @@ export function ChatPane() {
     }
   };
 
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !api) return;
+    setError(null);
+    setUploading(true);
+    try {
+      const targetId = isPrivate && conv ? conv.id : grp?.id;
+      if (!targetId) throw new Error("No active thread selected");
+      const { serializedE2EE } = await encryptAndUploadMedia({
+        api,
+        scope: isPrivate ? "private" : "group",
+        targetId,
+        file
+      });
+      if (isPrivate && conv) {
+        await sendPrivateText(conv.id, serializedE2EE);
+      } else if (grp) {
+        await sendGroupText(grp.id, serializedE2EE);
+      }
+      setNotice("Encrypted file uploaded and key sent inside E2EE envelope.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Encrypted file upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleToggleVoice = async () => {
+    if (!api) return;
+    setError(null);
+    if (recording && voiceRecRef.current) {
+      setUploading(true);
+      setRecording(false);
+      try {
+        const rec = await voiceRecRef.current.stop();
+        voiceRecRef.current = null;
+        const targetId = isPrivate && conv ? conv.id : grp?.id;
+        if (!targetId) throw new Error("No active thread selected");
+        const { serializedE2EE } = await encryptAndUploadVoice({
+          api,
+          scope: isPrivate ? "private" : "group",
+          targetId,
+          audioBytes: rec.audioBytes,
+          mimeType: rec.mimeType,
+          durationMs: rec.durationMs
+        });
+        if (isPrivate && conv) {
+          await sendPrivateText(conv.id, serializedE2EE);
+        } else if (grp) {
+          await sendGroupText(grp.id, serializedE2EE);
+        }
+        setNotice("Encrypted voice note sent.");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Voice upload failed");
+      } finally {
+        setUploading(false);
+      }
+      return;
+    }
+
+    try {
+      voiceRecRef.current = await startBrowserVoiceRecording();
+      setRecording(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Microphone access denied");
+    }
+  };
+
   const handleAddMemberByUsername = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!grp || !api || !memberSearch.trim()) return;
@@ -213,6 +305,26 @@ export function ChatPane() {
           {isPrivate && peerId && (
             <>
               <button
+                id="btn-audio-call"
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setActiveCallType("audio")}
+                title="Start encrypted audio call"
+                aria-label="Start audio call"
+              >
+                <Phone size={16} />
+              </button>
+              <button
+                id="btn-video-call"
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setActiveCallType("video")}
+                title="Start encrypted video call"
+                aria-label="Start video call"
+              >
+                <Video size={17} />
+              </button>
+              <button
                 id="btn-safety-number"
                 type="button"
                 className="btn btn-ghost"
@@ -279,6 +391,8 @@ export function ChatPane() {
 
         {messages.map((msg) => {
           const isOut = msg.senderId === session.user.id;
+          const mediaDescriptor =
+            msg.plaintext !== null ? parseMediaDescriptorFromE2EE(msg.plaintext) : null;
           return (
             <div key={msg.id} className={`msg-row ${isOut ? "out" : "in"}`}>
               {!isPrivate && !isOut && (
@@ -287,7 +401,11 @@ export function ChatPane() {
                 </div>
               )}
               <div className={`msg-bubble ${msg.plaintext === null ? "undecryptable" : ""}`}>
-                {msg.plaintext ?? "Encrypted payload (keys from another device or prior session)"}
+                {mediaDescriptor ? (
+                  <EncryptedMediaBubble api={api} descriptor={mediaDescriptor} />
+                ) : (
+                  msg.plaintext ?? "Encrypted payload (keys from another device or prior session)"
+                )}
               </div>
               <div className="msg-meta">
                 {msg.expiresAt && (
@@ -314,19 +432,55 @@ export function ChatPane() {
       <div className="composer-wrap">
         <form className="composer" onSubmit={handleSend}>
           <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,video/mp4,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            style={{ display: "none" }}
+            onChange={(e) => void handleFileSelected(e)}
+          />
+          <button
+            id="chat-attach-btn"
+            type="button"
+            className="btn btn-ghost"
+            disabled={uploading || sending}
+            onClick={() => fileInputRef.current?.click()}
+            title="Encrypt & attach file (image, video, PDF, DOCX)"
+            aria-label="Attach encrypted file"
+          >
+            <Paperclip size={17} />
+          </button>
+          <button
+            id="chat-voice-btn"
+            type="button"
+            className="btn btn-ghost"
+            disabled={uploading || sending}
+            onClick={() => void handleToggleVoice()}
+            title={recording ? "Stop & send encrypted voice note" : "Record encrypted voice note"}
+            aria-label={recording ? "Stop voice recording" : "Record voice note"}
+            style={recording ? { color: "#b42318" } : undefined}
+          >
+            {recording ? <Square size={16} /> : <Mic size={17} />}
+          </button>
+          <input
             id="chat-composer-input"
             placeholder={
-              isPrivate ? `Message ${peerLabel} (E2EE)…` : `Message ${grp?.name ?? "group"} (MLS)…`
+              uploading
+                ? "Encrypting & uploading…"
+                : recording
+                  ? "Recording voice note… click stop to send"
+                  : isPrivate
+                    ? `Message ${peerLabel} (E2EE)…`
+                    : `Message ${grp?.name ?? "group"} (MLS)…`
             }
             value={draft}
             onChange={(e) => handleDraftChange(e.target.value)}
-            disabled={sending}
+            disabled={sending || uploading}
           />
           <button
             id="chat-send-btn"
             type="submit"
             className="send-btn"
-            disabled={sending || !draft.trim()}
+            disabled={sending || uploading || !draft.trim()}
             aria-label="Send encrypted message"
           >
             <Send size={17} />
@@ -341,6 +495,29 @@ export function ChatPane() {
           onClose={() => setShowSafety(false)}
         />
       )}
+
+      {(activeCallType || (incomingCall && incomingCall.conversationId === conv?.id)) &&
+        api &&
+        socket &&
+        conv &&
+        peerId && (
+          <CallModal
+            api={api}
+            socket={socket}
+            conversationId={conv.id}
+            peerUserId={peerId}
+            peerLabel={peerLabel}
+            selfUserId={session.user.id}
+            selfDeviceId={session.device.deviceId}
+            mode={activeCallType ? "outgoing" : "incoming"}
+            callType={activeCallType ?? incomingCall?.callType ?? "audio"}
+            incomingCallId={activeCallType ? undefined : incomingCall?.callId}
+            onClose={() => {
+              setActiveCallType(null);
+              clearIncomingCall();
+            }}
+          />
+        )}
 
       {showGroupDrawer && grp && details && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="MLS group members">

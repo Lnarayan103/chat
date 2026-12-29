@@ -1,11 +1,19 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { loginSchema, logoutSchema, refreshTokenSchema, registerSchema } from "@narayan-chat/shared";
+import { env } from "../../config/env.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/error.js";
 import { AppError } from "../../utils/errors.js";
 import { DeviceModel, toDeviceDTO } from "../devices/device.model.js";
 import { UserModel, toPublicUserDTO } from "../users/user.model.js";
+import {
+  clearRefreshCookie,
+  isAllowedCsrfOrigin,
+  readRefreshCookie,
+  setRefreshCookie,
+  usesWebCookieTransport
+} from "./auth.cookies.js";
 import { loginUser, logoutSession, registerUser, rotateRefreshToken } from "./auth.service.js";
 
 const authRateLimiter = rateLimit({
@@ -21,6 +29,19 @@ const authRateLimiter = rateLimit({
   }
 });
 
+function sanitizeWebCookieSession<T extends { tokens: { refreshToken: string; accessToken: string } }>(
+  session: T
+): T {
+  return {
+    ...session,
+    tokens: {
+      ...session.tokens,
+      // Refresh token is delivered solely via HttpOnly cookie — never exposed to JS/localStorage
+      refreshToken: ""
+    }
+  };
+}
+
 export const authRouter: Router = Router();
 
 authRouter.post("/register", authRateLimiter, validateBody(registerSchema), async (req, res, next) => {
@@ -29,6 +50,11 @@ authRouter.post("/register", authRateLimiter, validateBody(registerSchema), asyn
       userAgent: req.get("user-agent") ?? null,
       ipAddress: req.ip ?? null
     });
+    if (usesWebCookieTransport(req)) {
+      setRefreshCookie(res, session.tokens.refreshToken);
+      res.status(201).json(sanitizeWebCookieSession(session));
+      return;
+    }
     res.status(201).json(session);
   } catch (err) {
     next(err);
@@ -41,15 +67,43 @@ authRouter.post("/login", authRateLimiter, validateBody(loginSchema), async (req
       userAgent: req.get("user-agent") ?? null,
       ipAddress: req.ip ?? null
     });
+    if (usesWebCookieTransport(req)) {
+      setRefreshCookie(res, session.tokens.refreshToken);
+      res.json(sanitizeWebCookieSession(session));
+      return;
+    }
     res.json(session);
   } catch (err) {
     next(err);
   }
 });
 
-authRouter.post("/refresh", authRateLimiter, validateBody(refreshTokenSchema), async (req, res, next) => {
+authRouter.post("/refresh", authRateLimiter, async (req, res, next) => {
   try {
-    const session = await rotateRefreshToken(req.body.refreshToken, {
+    const cookieMode = usesWebCookieTransport(req);
+    const cookieToken = readRefreshCookie(req);
+
+    if (cookieMode || (!req.body?.refreshToken && cookieToken)) {
+      if (!isAllowedCsrfOrigin(req, env.allowedOrigins)) {
+        throw new AppError(403, "CSRF_ORIGIN_DENIED", "Cross-origin cookie refresh rejected");
+      }
+      if (!cookieToken) {
+        throw new AppError(401, "REFRESH_COOKIE_MISSING", "Refresh cookie missing");
+      }
+      const session = await rotateRefreshToken(cookieToken, {
+        userAgent: req.get("user-agent") ?? null,
+        ipAddress: req.ip ?? null
+      });
+      setRefreshCookie(res, session.tokens.refreshToken);
+      res.json(sanitizeWebCookieSession(session));
+      return;
+    }
+
+    const parsed = refreshTokenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, "VALIDATION_ERROR", "Invalid refresh token payload", parsed.error.flatten());
+    }
+    const session = await rotateRefreshToken(parsed.data.refreshToken, {
       userAgent: req.get("user-agent") ?? null,
       ipAddress: req.ip ?? null
     });
@@ -64,7 +118,11 @@ authRouter.post("/logout", requireAuth, validateBody(logoutSchema), async (req, 
     if (!req.auth) {
       throw new AppError(401, "UNAUTHORIZED", "Authentication required");
     }
-    await logoutSession(req.auth.userId, req.auth.sessionId, req.body.refreshToken);
+    const cookieToken = readRefreshCookie(req);
+    await logoutSession(req.auth.userId, req.auth.sessionId, req.body.refreshToken ?? cookieToken ?? undefined);
+    if (usesWebCookieTransport(req) || cookieToken) {
+      clearRefreshCookie(res);
+    }
     res.status(204).send();
   } catch (err) {
     next(err);

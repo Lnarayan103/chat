@@ -34,7 +34,7 @@ export function createApp(): Express {
         }
         callback(null, false);
       },
-      credentials: false
+      credentials: true
     })
   );
   app.use(express.json({ limit: "1mb" }));

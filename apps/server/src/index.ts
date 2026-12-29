@@ -3,6 +3,10 @@ import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { closeSocketServer, initSocketServer } from "./sockets/index.js";
+import {
+  startMaintenanceScheduler,
+  stopMaintenanceScheduler
+} from "./modules/privacy/cleanup.service.js";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
@@ -12,11 +16,13 @@ async function bootstrap(): Promise<void> {
   await initSocketServer(httpServer);
 
   httpServer.listen(env.PORT, () => {
+    startMaintenanceScheduler();
     console.log(`Narayan Chat API running on port ${env.PORT} (${env.NODE_ENV})`);
   });
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}, shutting down gracefully...`);
+    stopMaintenanceScheduler();
     void (async () => {
       await closeSocketServer();
       httpServer.close(async () => {

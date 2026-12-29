@@ -2,9 +2,9 @@
 
 Self-hosted, end-to-end encrypted messaging platform (Web + Android + Node.js/Express + Socket.IO + MongoDB + S3-compatible RustFS + Coturn).
 
-> **Current Status:** Backend Phases **01–10** implemented and verified (monorepo, Argon2id auth, rotating refresh tokens, device registration/revocation, opaque messaging, Socket.IO realtime, Signal Protocol PQXDH + Double Ratchet 1:1 E2EE via `@open-e2ee/signal-protocol-sdk`, RFC 9420 MLS group messaging via `ts-mls@2.0.1`, chunked AES-256-GCM encrypted media & voice via RustFS/S3 presigned URLs, WebRTC 1:1 calling with Coturn TURN REST credentials and Signal-bound DTLS-SRTP, privacy settings, mutual blocking, reporting, linked devices, export & account deletion).
+> **Current Status:** All software phases **01–12** are implemented (backend, Signal 1:1 E2EE, RFC 9420 MLS groups, chunked AES-256-GCM encrypted media & voice, WebRTC 1:1 calling with Coturn TURN & SAS code, privacy/device management, durable `MediaCleanupOutbox`, automated backup purge worker, Web `HttpOnly; SameSite=Strict` cookie auth + in-memory access token, hardened Nginx CSP, GitHub Actions CI, Web media/voice/call UI, and Android SQLCipher + Hermes `nobleCryptoProvider` + Calls/Media foundation).
 >
-> **Active Milestone:** Phase **11F** (Physical-device E2EE acceptance gating Phase 11E). See [docs/phase-11f-acceptance.md](docs/phase-11f-acceptance.md), [docs/security.md](docs/security.md), and [docs/auth-cookie-architecture.md](docs/auth-cookie-architecture.md) for the verified Web Signal IndexedDB encryption audit, Android SQLCipher runbook, and pending production blockers.
+> **Launch Gates (Manual Sign-Off Required):** See [docs/phase-12-production-checklist.md](docs/phase-12-production-checklist.md) and [docs/phase-11f-acceptance.md](docs/phase-11f-acceptance.md) — physical Android APK testing (`F1–F11`), external Coturn NAT/TURNS, native `react-native-webrtc`, and independent third-party human cryptographic audits remain mandatory before public production launch.
 
 ## Quick Start (Local Dev)
 

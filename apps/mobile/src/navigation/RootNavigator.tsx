@@ -4,6 +4,7 @@ import { NavigationContainer } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { AuthScreen } from "../screens/AuthScreen";
+import { CallsScreen } from "../screens/CallsScreen";
 import { ChatsScreen } from "../screens/ChatsScreen";
 import { ConversationScreen } from "../screens/ConversationScreen";
 import { DevicesScreen } from "../screens/DevicesScreen";
@@ -20,6 +21,7 @@ export type RootStackParamList = {
 export type MainTabParamList = {
   Chats: undefined;
   Groups: undefined;
+  Calls: undefined;
   Privacy: undefined;
   Devices: undefined;
 };
@@ -39,7 +41,8 @@ function MainTabs() {
       }}
     >
       <Tab.Screen name="Chats" component={ChatsScreen} options={{ title: "Chats" }} />
-      <Tab.Screen name="Groups" component={GroupsScreen} options={{ title: "MLS Groups" }} />
+      <Tab.Screen name="Groups" component={GroupsScreen} options={{ title: "Groups" }} />
+      <Tab.Screen name="Calls" component={CallsScreen} options={{ title: "Calls" }} />
       <Tab.Screen name="Privacy" component={PrivacyScreen} options={{ title: "Privacy" }} />
       <Tab.Screen name="Devices" component={DevicesScreen} options={{ title: "Devices" }} />
     </Tab.Navigator>

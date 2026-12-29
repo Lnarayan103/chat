@@ -496,15 +496,37 @@ export async function deleteAccount(
     BlockedUserModel.deleteMany({ $or: [{ blockerId: userId }, { blockedId: userId }] })
   ]);
 
-  // Delete owned encrypted media objects from S3/RustFS (best-effort)
+  // Delete owned encrypted media objects from S3/RustFS via durable cleanup outbox
+  const { enqueueMediaCleanupJob } = await import("./cleanup.service.js");
+  const { MediaCleanupOutboxModel } = await import("./cleanup.models.js");
   const ownedAttachments = await AttachmentModel.find({ ownerId: userId, status: { $ne: "deleted" } });
   let deletedMediaObjectsCount = 0;
   for (const att of ownedAttachments) {
+    await enqueueMediaCleanupJob({
+      userId,
+      attachmentId: att._id.toString(),
+      storageKey: att.storageKey
+    });
     try {
       await deleteStoredObject(att.storageKey);
       deletedMediaObjectsCount += 1;
-    } catch {
-      // Storage cleanup continues even if object was already purged or storage is offline
+      await MediaCleanupOutboxModel.updateOne(
+        { storageKey: att.storageKey },
+        { $set: { status: "completed", completedAt: now, attempts: 1, lastError: null } }
+      );
+    } catch (err) {
+      // Durable outbox retains this job in "retrying" state for automated maintenance sweeps
+      await MediaCleanupOutboxModel.updateOne(
+        { storageKey: att.storageKey },
+        {
+          $set: {
+            status: "retrying",
+            lastError: (err instanceof Error ? err.message : String(err)).slice(0, 256),
+            nextAttemptAt: new Date(now.getTime() + 30_000)
+          },
+          $inc: { attempts: 1 }
+        }
+      );
     }
     att.status = "deleted";
     att.deletedAt = now;

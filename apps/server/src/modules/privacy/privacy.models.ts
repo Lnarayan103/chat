@@ -163,12 +163,14 @@ const accountDeletionRequestSchema = new Schema(
     revokedSessionsCount: { type: Number, default: 0 },
     revokedDevicesCount: { type: Number, default: 0 },
     deletedMediaObjectsCount: { type: Number, default: 0 },
+    backupPurgedAt: { type: Date, default: null },
+    backupPurgeNote: { type: String, maxlength: 300, default: null },
     reason: { type: String, maxlength: 240, default: null }
   },
   { collection: "account_deletion_requests", timestamps: true }
 );
 accountDeletionRequestSchema.index({ userId: 1, requestedAt: -1 });
-accountDeletionRequestSchema.index({ status: 1, purgeAfter: 1 });
+accountDeletionRequestSchema.index({ status: 1, purgeAfter: 1, backupPurgedAt: 1 });
 
 export type AccountDeletionRequestType = InferSchemaType<typeof accountDeletionRequestSchema>;
 export type AccountDeletionRequestDocument = HydratedDocument<AccountDeletionRequestType>;

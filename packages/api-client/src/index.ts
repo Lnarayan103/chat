@@ -69,6 +69,8 @@ import type {
 export interface ApiClientConfig {
   baseUrl: string;
   getAccessToken?: () => string | null | Promise<string | null>;
+  credentials?: RequestCredentials;
+  defaultHeaders?: Record<string, string>;
 }
 
 export class ApiClientError extends Error {
@@ -88,14 +90,23 @@ export class ApiClientError extends Error {
 export class NarayanApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: () => string | null | Promise<string | null>;
+  private readonly credentials?: RequestCredentials;
+  private readonly defaultHeaders: Record<string, string>;
 
   constructor(config: ApiClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.getAccessToken = config.getAccessToken;
+    this.credentials = config.credentials;
+    this.defaultHeaders = config.defaultHeaders ?? {};
   }
 
   private async request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
     const headers = new Headers(init.headers);
+    for (const [k, v] of Object.entries(this.defaultHeaders)) {
+      if (!headers.has(k)) {
+        headers.set(k, v);
+      }
+    }
     if (!headers.has("Content-Type") && init.body !== undefined) {
       headers.set("Content-Type", "application/json");
     }
@@ -109,6 +120,7 @@ export class NarayanApiClient {
 
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...init,
+      ...(this.credentials ? { credentials: this.credentials } : {}),
       headers
     });
 
@@ -168,7 +180,7 @@ export class NarayanApiClient {
     );
   }
 
-  refresh(payload: RefreshTokenInput) {
+  refresh(payload: RefreshTokenInput | Record<string, never> = {}) {
     return this.request<AuthSessionResponse>(
       "/auth/refresh",
       { method: "POST", body: JSON.stringify(payload) },

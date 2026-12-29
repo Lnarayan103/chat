@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mongodb:
+        image: mongo:8.0
+        env:
+          MONGO_INITDB_ROOT_USERNAME: narayan
+          MONGO_INITDB_ROOT_PASSWORD: change_me_in_prod
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet -u narayan -p change_me_in_prod --authenticationDatabase admin --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 6
+
+      minio:
+        image: rustfs/rustfs:latest
+        env:
+          RUSTFS_ACCESS_KEY: narayan_minio
+          RUSTFS_SECRET_KEY: change_me_in_prod_minio
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 6
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate Docker Compose config
+        run: docker compose config --quiet
+
+      - name: Build packages, server, and web
+        run: pnpm build:packages && pnpm --filter @narayan-chat/server build && pnpm --filter @narayan-chat/web build
+
+      - name: Workspace typecheck
+        run: pnpm typecheck
+
+      - name: Android Hermes bundle export
+        run: pnpm --filter @narayan-chat/mobile build
+
+      - name: Unit tests
+        run: pnpm test:unit
+
+      - name: Sequential integration tests
+        run: pnpm test:integration
+        env:
+          NODE_ENV: test
+          TEST_MONGODB_URI: mongodb://narayan:change_me_in_prod@127.0.0.1:27017/narayan_chat_ci?authSource=admin
+          MINIO_ENDPOINT: 127.0.0.1
+          MINIO_PORT: "9000"
+          MINIO_USE_SSL: "false"
+          MINIO_ROOT_USER: narayan_minio
+          MINIO_ROOT_PASSWORD: change_me_in_prod_minio

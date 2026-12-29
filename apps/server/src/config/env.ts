@@ -33,7 +33,17 @@ const envSchema = z.object({
   TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
   TURN_REALM: z.string().default("narayan-chat"),
   CALL_RING_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45),
-  BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30)
+  BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  BACKUP_DIR: z.string().default("./backups"),
+  COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  MAINTENANCE_WORKER_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  MAINTENANCE_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(1440).default(60)
 });
 
 const parsed = envSchema.safeParse(process.env);

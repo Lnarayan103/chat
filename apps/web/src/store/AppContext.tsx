@@ -13,6 +13,7 @@ import type { SafetyNumber } from "@narayan-chat/crypto";
 import {
   SOCKET_EVENTS,
   type BlockedUserDTO,
+  type CallType,
   type ConversationDTO,
   type DeviceSecurityEventDTO,
   type EncryptedMessageDTO,
@@ -31,15 +32,21 @@ import {
 } from "@narayan-chat/shared";
 import { WebCryptoManager } from "../services/cryptoManager";
 import {
-  clearStoredSession,
+  clearSignalIndexedDb,
   getOrCreateWebDeviceId,
-  loadStoredSession,
-  saveStoredSession,
+  purgeLegacyLocalStorageSession,
   type StoredWebSession
 } from "../services/sessionStorage";
 import { createChatSocket, emitSocketAck } from "../services/socketClient";
 
 export type ActiveTab = "chats" | "groups" | "privacy" | "devices";
+
+export interface IncomingCallInfo {
+  callId: string;
+  conversationId: string;
+  fromUserId: string;
+  callType: CallType;
+}
 
 export type SelectedThread =
   | { kind: "private"; id: string }
@@ -63,6 +70,9 @@ export interface UIMessageItem {
 interface AppContextValue {
   session: StoredWebSession | null;
   api: NarayanApiClient | null;
+  socket: Socket | null;
+  incomingCall: IncomingCallInfo | null;
+  clearIncomingCall: () => void;
   connected: boolean;
   e2eeNote: string | null;
   activeTab: ActiveTab;
@@ -86,7 +96,7 @@ interface AppContextValue {
     password: string;
     deviceName: string;
   }) => Promise<void>;
-  logout: () => Promise<void>;
+  logout: (options?: { wipeLocalSignalDb?: boolean }) => Promise<void>;
   refreshLists: () => Promise<void>;
   refreshPrivacyAndSecurity: () => Promise<void>;
   startPrivateChat: (participantId: string) => Promise<ConversationDTO>;
@@ -113,6 +123,11 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+const WEB_COOKIE_CLIENT_CONFIG = {
+  credentials: "include" as RequestCredentials,
+  defaultHeaders: { "X-Client-Transport": "web-cookie" }
+};
+
 function makeClientMsgId(prefix = "web"): string {
   const rand =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -122,7 +137,9 @@ function makeClientMsgId(prefix = "web"): string {
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<StoredWebSession | null>(() => loadStoredSession());
+  // Phase 12: access token lives strictly in RAM; refresh token lives in HttpOnly cookie.
+  const [session, setSession] = useState<StoredWebSession | null>(null);
+  const [incomingCall, setIncomingCall] = useState<IncomingCallInfo | null>(null);
   const [connected, setConnected] = useState(false);
   const [e2eeNote, setE2eeNote] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>("chats");
@@ -162,16 +179,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!session) return null;
     return new NarayanApiClient({
       baseUrl: `${window.location.origin}/api/v1`,
-      getAccessToken: () => session.tokens.accessToken
+      getAccessToken: () => session.tokens.accessToken,
+      ...WEB_COOKIE_CLIENT_CONFIG
     });
   }, [session]);
+
+  // Silent session restore on page reload via HttpOnly; SameSite=Strict refresh cookie
+  useEffect(() => {
+    purgeLegacyLocalStorageSession();
+    let cancelled = false;
+    const anon = new NarayanApiClient({
+      baseUrl: `${window.location.origin}/api/v1`,
+      ...WEB_COOKIE_CLIENT_CONFIG
+    });
+    void anon
+      .refresh({})
+      .then((res) => {
+        if (!cancelled) setSession(res);
+      })
+      .catch(() => {
+        // Not signed in or cookie expired — user sees AuthPage
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const clearIncomingCall = useCallback(() => setIncomingCall(null), []);
 
   const forceClearSession = useCallback(() => {
     socketRef.current?.disconnect();
     socketRef.current = null;
     cryptoRef.current = null;
     plaintextCacheRef.current.clear();
-    clearStoredSession();
+    purgeLegacyLocalStorageSession();
+    setIncomingCall(null);
     setSession(null);
     setConnected(false);
     setConversations([]);
@@ -364,6 +406,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         forceClearSession();
       }
     });
+
+    socket.on(
+      SOCKET_EVENTS.CALL_INVITE,
+      (payload: { callId: string; conversationId: string; fromUserId: string; type?: CallType; call?: { type?: CallType } }) => {
+        if (payload.fromUserId === session.user.id) return;
+        setIncomingCall({
+          callId: payload.callId,
+          conversationId: payload.conversationId,
+          fromUserId: payload.fromUserId,
+          callType: payload.type ?? payload.call?.type ?? "audio"
+        });
+      }
+    );
 
     socket.on(SOCKET_EVENTS.MESSAGE_NEW, (msg: EncryptedMessageDTO) => {
       void (async () => {
@@ -569,14 +624,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(async (username: string, password: string, deviceName: string) => {
-    const anon = new NarayanApiClient({ baseUrl: `${window.location.origin}/api/v1` });
+    const anon = new NarayanApiClient({
+      baseUrl: `${window.location.origin}/api/v1`,
+      ...WEB_COOKIE_CLIENT_CONFIG
+    });
     const deviceId = getOrCreateWebDeviceId();
     const res = await anon.login({
       username: username.trim().toLowerCase(),
       password,
       device: { deviceId, deviceName: deviceName.trim() || "Web Browser" }
     });
-    saveStoredSession(res);
     setSession(res);
     setActiveTab("chats");
   }, []);
@@ -589,7 +646,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       password: string;
       deviceName: string;
     }) => {
-      const anon = new NarayanApiClient({ baseUrl: `${window.location.origin}/api/v1` });
+      const anon = new NarayanApiClient({
+        baseUrl: `${window.location.origin}/api/v1`,
+        ...WEB_COOKIE_CLIENT_CONFIG
+      });
       const deviceId = getOrCreateWebDeviceId();
       const res = await anon.register({
         username: params.username.trim().toLowerCase(),
@@ -598,21 +658,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         password: params.password,
         device: { deviceId, deviceName: params.deviceName.trim() || "Web Browser" }
       });
-      saveStoredSession(res);
       setSession(res);
       setActiveTab("chats");
     },
     []
   );
 
-  const logout = useCallback(async () => {
-    try {
-      await api?.logout({ refreshToken: session?.tokens.refreshToken });
-    } catch {
-      // Clear local state regardless
-    }
-    forceClearSession();
-  }, [api, session?.tokens.refreshToken, forceClearSession]);
+  const logout = useCallback(
+    async (options?: { wipeLocalSignalDb?: boolean }) => {
+      try {
+        await api?.logout({});
+      } catch {
+        // Clear local state regardless
+      }
+      if (options?.wipeLocalSignalDb) {
+        await clearSignalIndexedDb();
+      }
+      forceClearSession();
+    },
+    [api, forceClearSession]
+  );
 
   const startPrivateChat = useCallback(
     async (participantId: string) => {
@@ -827,6 +892,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value: AppContextValue = {
     session,
     api,
+    socket: socketRef.current,
+    incomingCall,
+    clearIncomingCall,
     connected,
     e2eeNote,
     activeTab,
