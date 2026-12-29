@@ -94,7 +94,7 @@ export function AuthScreen() {
             style={styles.input}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="http://10.0.2.2:5000"
+            placeholder="https://sntrades.in"
             value={urlInput}
             onChangeText={setUrlInput}
           />

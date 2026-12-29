@@ -1,0 +1,127 @@
+name: narayan-chat
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: narayan-mongodb
+    restart: unless-stopped
+    env_file:
+      - ./apps/server/.env.docker
+    environment:
+      MONGO_INITDB_DATABASE: narayan_chat
+    volumes:
+      - narayan_mongo_data:/data/db
+      - ./infrastructure/mongodb/init.js:/docker-entrypoint-initdb.d/init.js:ro
+    networks:
+      - narayan_internal
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: narayan-redis
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
+    env_file:
+      - ./apps/server/.env.docker
+    volumes:
+      - narayan_redis_data:/data
+    networks:
+      - narayan_internal
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: rustfs/rustfs:latest
+    container_name: narayan-minio
+    restart: unless-stopped
+    command: ["/data"]
+    env_file:
+      - ./apps/server/.env.docker
+    environment:
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - narayan_minio_data:/data
+    networks:
+      - narayan_internal
+      - snt-net
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    image: narayan-chat-api:latest
+    container_name: narayan-chat-api
+    restart: unless-stopped
+    env_file:
+      - ./apps/server/.env.docker
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - narayan_internal
+      - snt-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/v1/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: narayan-chat-web:latest
+    container_name: narayan-chat
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - ./infrastructure/nginx/docker-tunnel.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infrastructure/nginx/kill-sw.js:/etc/nginx/kill-sw.js:ro
+    networks:
+      snt-net:
+        aliases:
+          - website
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  narayan_mongo_data:
+  narayan_redis_data:
+  narayan_minio_data:
+
+networks:
+  narayan_internal:
+    driver: bridge
+  snt-net:
+    external: true

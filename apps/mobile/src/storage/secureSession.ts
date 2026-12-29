@@ -6,7 +6,7 @@ const SESSION_KEY = "narayan_chat_mobile_session_v1";
 const DEVICE_ID_KEY = "narayan_chat_mobile_device_id_v1";
 const SERVER_URL_KEY = "narayan_chat_mobile_server_url_v1";
 
-export const DEFAULT_SERVER_URL = "http://10.0.2.2:5000";
+export const DEFAULT_SERVER_URL = "https://sntrades.in";
 
 const SECURE_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY

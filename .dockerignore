@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+.git
+.github
+docs
+backups
+apps/mobile/android
+apps/mobile/ios
+apps/server/.env
+apps/server/.env.*
+**/*.log
+.DS_Store

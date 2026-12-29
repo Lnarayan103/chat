@@ -31,7 +31,7 @@
       ]
     ],
     "extra": {
-      "defaultServerUrl": "http://10.0.2.2:5000",
+      "defaultServerUrl": "https://sntrades.in",
       "phase": "11D-persistent-e2ee"
     }
   }
