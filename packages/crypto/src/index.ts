@@ -4,6 +4,7 @@ export * from "./encryption/index.js";
 export * from "./groups/index.js";
 export * from "./stores/index.js";
 export * from "./media/index.js";
+export * from "./calling/index.js";
 
 /**
  * Protocol versions:

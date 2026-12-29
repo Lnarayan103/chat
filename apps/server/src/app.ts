@@ -12,6 +12,7 @@ import { messagesRouter } from "./modules/messages/messages.routes.js";
 import { keysRouter } from "./modules/keys/keys.routes.js";
 import { groupsRouter } from "./modules/groups/groups.routes.js";
 import { mediaRouter, voiceRouter } from "./modules/media/media.routes.js";
+import { callsRouter } from "./modules/calls/calls.routes.js";
 
 export function createApp(): Express {
   const app = express();
@@ -56,6 +57,7 @@ export function createApp(): Express {
   app.use(`${API_PREFIX}/groups`, groupsRouter);
   app.use(`${API_PREFIX}/media`, mediaRouter);
   app.use(`${API_PREFIX}/voice`, voiceRouter);
+  app.use(`${API_PREFIX}/calls`, callsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

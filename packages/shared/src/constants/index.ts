@@ -17,8 +17,34 @@ export type GroupRole = (typeof GROUP_ROLES)[number];
 export const CALL_TYPES = ["audio", "video"] as const;
 export type CallType = (typeof CALL_TYPES)[number];
 
-export const CALL_STATUSES = ["ringing", "accepted", "ended", "missed", "declined"] as const;
+export const CALL_STATUSES = [
+  "initiating",
+  "ringing",
+  "accepted",
+  "rejected",
+  "canceled",
+  "ended",
+  "missed",
+  "busy",
+  "timeout",
+  "failed",
+  "declined"
+] as const;
 export type CallStatus = (typeof CALL_STATUSES)[number];
+
+export const CALL_END_REASONS = [
+  "hangup",
+  "rejected",
+  "canceled",
+  "busy",
+  "timeout",
+  "device_revoked",
+  "disconnect",
+  "ice_failed",
+  "security_mismatch",
+  "answered_elsewhere"
+] as const;
+export type CallEndReason = (typeof CALL_END_REASONS)[number];
 
 export const RECEIPT_STATUSES = ["delivered", "read"] as const;
 export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
@@ -81,8 +107,15 @@ export const SOCKET_EVENTS = {
   GROUP_EVENT_NEW: "group:event:new",
   GROUP_SYNC: "group:sync",
   PRESENCE_UPDATE: "presence:update",
+  CALL_INVITE: "call:invite",
+  CALL_RINGING: "call:ringing",
+  CALL_ACCEPT: "call:accept",
+  CALL_REJECT: "call:reject",
+  CALL_CANCEL: "call:cancel",
   CALL_OFFER: "call:offer",
   CALL_ANSWER: "call:answer",
   CALL_ICE: "call:ice",
-  CALL_END: "call:end"
+  CALL_END: "call:end",
+  CALL_BUSY: "call:busy",
+  CALL_TIMEOUT: "call:timeout"
 } as const;

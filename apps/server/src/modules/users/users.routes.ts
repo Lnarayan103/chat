@@ -1,12 +1,13 @@
 import { Router } from "express";
 import mongoose from "mongoose";
-import { updateProfileSchema } from "@narayan-chat/shared";
+import { SOCKET_EVENTS, updateProfileSchema, type CallSignalEventDTO } from "@narayan-chat/shared";
 import { requireAuth } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/error.js";
 import { AppError } from "../../utils/errors.js";
-import { disconnectDeviceSockets, emitGroupEvent } from "../../sockets/index.js";
+import { disconnectDeviceSockets, emitCallEventToDevices, emitGroupEvent } from "../../sockets/index.js";
 import { SessionModel } from "../auth/session.model.js";
 import { DeviceModel, toDeviceDTO } from "../devices/device.model.js";
+import { terminateCallsForRevokedDevice } from "../calls/calls.service.js";
 import { revokeDeviceFromGroups } from "../groups/groups.service.js";
 import { revokeDeviceKeys } from "../keys/keys.service.js";
 import { UserModel, toPublicUserDTO } from "./user.model.js";
@@ -98,17 +99,33 @@ usersRouter.delete("/me/devices/:id", async (req, res, next) => {
       await device.save();
     }
 
-    const [, , groupNotifications] = await Promise.all([
+    const [, , groupNotifications, callNotifications] = await Promise.all([
       SessionModel.updateMany(
         { userId: req.auth.userId, deviceDocId: device._id, revokedAt: null },
         { $set: { revokedAt: new Date() } }
       ),
       revokeDeviceKeys(req.auth.userId, device._id.toString(), device.deviceId),
-      revokeDeviceFromGroups(req.auth.userId, device.deviceId)
+      revokeDeviceFromGroups(req.auth.userId, device.deviceId),
+      terminateCallsForRevokedDevice(req.auth.userId, device.deviceId)
     ]);
 
     for (const notice of groupNotifications) {
       emitGroupEvent(notice.notifyTargets, notice.event);
+    }
+
+    for (const callNotice of callNotifications) {
+      const payload: CallSignalEventDTO = {
+        callId: callNotice.call.id,
+        conversationId: callNotice.call.conversationId,
+        fromUserId: req.auth.userId,
+        fromDeviceId: device.deviceId,
+        signalId: `revoked:${callNotice.call.id}:${device.deviceId}`,
+        signalSeq: 1,
+        sentAt: new Date().toISOString(),
+        call: callNotice.call,
+        reason: "device_revoked"
+      };
+      emitCallEventToDevices(callNotice.targets, SOCKET_EVENTS.CALL_END, payload);
     }
 
     disconnectDeviceSockets(req.auth.userId, device.deviceId);

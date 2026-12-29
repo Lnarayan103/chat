@@ -26,7 +26,13 @@ const envSchema = z.object({
   MINIO_ROOT_USER: z.string().default("narayan_minio"),
   MINIO_ROOT_PASSWORD: z.string().default("change_me_in_prod_minio"),
   MINIO_BUCKET: z.string().default("narayan-encrypted-media"),
-  MINIO_PRESIGN_EXPIRY_SECONDS: z.coerce.number().int().min(1).max(900).default(120)
+  MINIO_PRESIGN_EXPIRY_SECONDS: z.coerce.number().int().min(1).max(900).default(120),
+  STUN_URLS: z.string().default("stun:127.0.0.1:3478"),
+  TURN_URLS: z.string().default(""),
+  TURN_STATIC_AUTH_SECRET: z.string().optional(),
+  TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+  TURN_REALM: z.string().default("narayan-chat"),
+  CALL_RING_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45)
 });
 
 const parsed = envSchema.safeParse(process.env);

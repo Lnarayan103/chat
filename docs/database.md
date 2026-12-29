@@ -51,5 +51,10 @@
 - **Never stores** decryption keys, nonce prefixes, original filenames, real MIME types, thumbnails, or voice durations.
 - Indexes: `{ storageKey: 1 }` unique, `{ ownerId: 1, clientUploadId: 1 }` unique, `{ conversationId: 1, status: 1 }`, `{ groupId: 1, status: 1 }`.
 
-## Planned Collections (Phases 09–10)
-- `calls`, `blockLists`
+### `calls` (Phase 09)
+- `conversationId`, `clientCallId`, `callerId`, `callerDeviceId`, `calleeId`, `calleeDeviceId` (null until accepted), `type` (`audio | video`), `status` (`initiating | ringing | accepted | rejected | canceled | ended | missed | busy | timeout | failed | declined`), `startedAt`, `ringExpiresAt`, `acceptedAt`, `endedAt`, `durationSeconds`, `endReason`, `missed`, `endedByUserId`, `endedByDeviceId`, `callerDtlsFingerprint`, `calleeDtlsFingerprint`.
+- **Never stores** audio/video streams, call recordings, or permanent TURN credentials.
+- Indexes: `{ callerId, callerDeviceId, clientCallId }` unique, `{ conversationId, startedAt: -1 }`, `{ callerId, startedAt: -1 }`, `{ calleeId, startedAt: -1 }`, `{ status, ringExpiresAt }`, `{ status, callerId, calleeId }`.
+
+## Planned Collections (Phase 10)
+- `blockLists`

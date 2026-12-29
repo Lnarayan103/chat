@@ -25,5 +25,6 @@ Self-hosted, end-to-end encrypted messaging platform targeting Web (React + Vite
 | 06 | Signal Protocol PQXDH + Double Ratchet 1:1 E2EE (`@open-e2ee/signal-protocol-sdk`) & `/api/v1/keys/*` | Done |
 | 07 | Standards-based MLS (RFC 9420) encrypted group messaging (`ts-mls@2.0.1`) | Done |
 | 08 | Client-side chunked AES-256-GCM encrypted media & voice messages via S3 presigned URLs (RustFS / MinIO SDK) | Done |
-| 09–10 | WebRTC calling & advanced privacy/device management | Planned |
+| 09 | 1:1 WebRTC audio/video calling, Coturn TURN REST credentials, DTLS-SRTP Signal identity binding | Done |
+| 10 | Advanced privacy & device management | Planned |
 | 11–12 | Web & Android clients, security audit & production deploy | Planned |

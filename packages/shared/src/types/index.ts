@@ -1,4 +1,5 @@
 import type {
+  CallEndReason,
   CallStatus,
   CallType,
   ConversationType,
@@ -136,11 +137,24 @@ export interface AttachmentDTO {
 export interface CallRecordDTO {
   id: string;
   conversationId: string;
+  clientCallId: string;
   callerId: string;
+  callerDeviceId: string;
+  calleeId: string;
+  calleeDeviceId: string | null;
   type: CallType;
   status: CallStatus;
   startedAt: string;
+  ringExpiresAt: string;
+  acceptedAt: string | null;
   endedAt: string | null;
+  durationSeconds: number;
+  endReason: CallEndReason | null;
+  missed: boolean;
+  endedByUserId: string | null;
+  endedByDeviceId: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ApiErrorResponse {
@@ -382,4 +396,64 @@ export interface EncryptedMediaDescriptor {
   fileName?: string;
   durationMs?: number;
   waveform?: number[];
+}
+
+export interface IceServerConfigDTO {
+  urls: string[];
+  username?: string;
+  credential?: string;
+}
+
+export interface TurnCredentialsResponse {
+  iceServers: IceServerConfigDTO[];
+  ttlSeconds: number;
+  expiresAt: string;
+  transportPolicy: "all" | "relay";
+  turnConfigured: boolean;
+}
+
+export interface PaginatedCallHistoryResponse {
+  calls: CallRecordDTO[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface CallSignalEventDTO {
+  callId: string;
+  conversationId: string;
+  fromUserId: string;
+  fromDeviceId: string;
+  signalId: string;
+  signalSeq: number;
+  sentAt: string;
+  call?: CallRecordDTO;
+  reason?: CallEndReason;
+  sdp?: { type: "offer" | "answer"; sdp: string };
+  iceRestart?: boolean;
+  identityEnvelopeCiphertext?: string;
+  identityEnvelopeProtocolVersion?: number;
+  candidate?: {
+    candidate: string;
+    sdpMid?: string | null;
+    sdpMLineIndex?: number | null;
+    usernameFragment?: string | null;
+  };
+}
+
+/**
+ * Sent strictly INSIDE the authenticated Signal 1:1 E2EE session (never trusted from
+ * raw Socket.IO signaling metadata alone) to bind WebRTC DTLS-SRTP certificates to
+ * authenticated participant identities and detect signaling-server MITM attacks.
+ */
+export interface CallIdentityBindingPayload {
+  version: 1;
+  callId: string;
+  role: "caller" | "callee";
+  userId: string;
+  deviceId: string;
+  peerUserId: string;
+  peerDeviceId: string;
+  dtlsFingerprints: string[];
+  sdpSha256: string;
+  issuedAt: string;
 }

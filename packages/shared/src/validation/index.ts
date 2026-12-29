@@ -385,6 +385,175 @@ export const completeMediaUploadSchema = z
   })
   .strict();
 
+// --- Phase 09: WebRTC 1:1 Audio / Video Calling ---
+
+export const signalIdSchema = z
+  .string()
+  .trim()
+  .min(8, "signalId must be at least 8 characters")
+  .max(128, "signalId must be at most 128 characters")
+  .regex(/^[a-zA-Z0-9._:-]+$/, "signalId contains invalid characters");
+
+export const clientCallIdSchema = z
+  .string()
+  .trim()
+  .min(8, "clientCallId must be at least 8 characters")
+  .max(128, "clientCallId must be at most 128 characters")
+  .regex(/^[a-zA-Z0-9._:-]+$/, "clientCallId contains invalid characters");
+
+export const dtlsFingerprintSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$/,
+    "DTLS fingerprint must be a colon-separated SHA-256 hex digest"
+  );
+
+export const sdpDescriptionSchema = z
+  .object({
+    type: z.enum(["offer", "answer"]),
+    sdp: z
+      .string()
+      .min(20, "SDP payload is too short")
+      .max(65536, "SDP payload exceeds maximum size")
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    // Server-side DTLS-SRTP baseline guard (clients also cryptographically bind fingerprints)
+    if (!/^a=fingerprint:sha-256\s+([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}\s*$/m.test(data.sdp)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["sdp"],
+        message: "SDP must include a valid SHA-256 DTLS fingerprint (a=fingerprint:sha-256)"
+      });
+    }
+    if (!/^a=setup:(actpass|active|passive)\s*$/m.test(data.sdp)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["sdp"],
+        message: "SDP must include a valid DTLS setup attribute (a=setup:)"
+      });
+    }
+  });
+
+export const iceCandidatePayloadSchema = z
+  .object({
+    candidate: z.string().min(1, "candidate is required").max(2048),
+    sdpMid: z.string().max(128).nullable().optional(),
+    sdpMLineIndex: z.number().int().min(0).max(64).nullable().optional(),
+    usernameFragment: z.string().max(256).nullable().optional()
+  })
+  .strict();
+
+export const createCallSchema = z
+  .object({
+    conversationId: z.string().trim().min(1, "conversationId is required").max(64),
+    type: z.enum(["audio", "video"]),
+    clientCallId: clientCallIdSchema,
+    dtlsFingerprint: dtlsFingerprintSchema.optional()
+  })
+  .strict();
+
+export const answerCallSchema = z
+  .object({
+    dtlsFingerprint: dtlsFingerprintSchema.optional()
+  })
+  .strict();
+
+export const endCallSchema = z
+  .object({
+    reason: z
+      .enum([
+        "hangup",
+        "rejected",
+        "canceled",
+        "busy",
+        "timeout",
+        "disconnect",
+        "ice_failed",
+        "security_mismatch"
+      ])
+      .default("hangup")
+  })
+  .strict();
+
+export const callHistoryQuerySchema = z.object({
+  cursor: z.string().datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30)
+});
+
+export const callInviteSocketSchema = z
+  .object({
+    conversationId: z.string().trim().min(1).max(64),
+    type: z.enum(["audio", "video"]),
+    clientCallId: clientCallIdSchema,
+    signalId: signalIdSchema,
+    signalSeq: z.number().int().min(1).default(1),
+    sentAt: z.string().datetime(),
+    dtlsFingerprint: dtlsFingerprintSchema.optional()
+  })
+  .strict();
+
+const baseCallSignalSchema = z.object({
+  callId: z.string().trim().min(1).max(64),
+  signalId: signalIdSchema,
+  signalSeq: z.number().int().min(1),
+  sentAt: z.string().datetime()
+});
+
+export const callRingingSocketSchema = baseCallSignalSchema.strict();
+
+export const callAcceptSocketSchema = baseCallSignalSchema
+  .extend({
+    dtlsFingerprint: dtlsFingerprintSchema.optional()
+  })
+  .strict();
+
+export const callRejectSocketSchema = baseCallSignalSchema
+  .extend({
+    reason: z.enum(["rejected", "busy"]).default("rejected")
+  })
+  .strict();
+
+export const callCancelSocketSchema = baseCallSignalSchema.strict();
+
+export const callBusySocketSchema = baseCallSignalSchema.strict();
+
+export const callEndSocketSchema = baseCallSignalSchema
+  .extend({
+    reason: z
+      .enum(["hangup", "disconnect", "ice_failed", "security_mismatch"])
+      .default("hangup")
+  })
+  .strict();
+
+export const callOfferSocketSchema = baseCallSignalSchema
+  .extend({
+    sdp: sdpDescriptionSchema.refine((d) => d.type === "offer", {
+      message: "call:offer requires SDP type 'offer'"
+    }),
+    iceRestart: z.boolean().default(false),
+    identityEnvelopeCiphertext: z.string().min(1).max(65536).optional(),
+    identityEnvelopeProtocolVersion: z.number().int().min(2).max(10).optional()
+  })
+  .strict();
+
+export const callAnswerSocketSchema = baseCallSignalSchema
+  .extend({
+    sdp: sdpDescriptionSchema.refine((d) => d.type === "answer", {
+      message: "call:answer requires SDP type 'answer'"
+    }),
+    identityEnvelopeCiphertext: z.string().min(1).max(65536).optional(),
+    identityEnvelopeProtocolVersion: z.number().int().min(2).max(10).optional()
+  })
+  .strict();
+
+export const callIceSocketSchema = baseCallSignalSchema
+  .extend({
+    candidate: iceCandidatePayloadSchema
+  })
+  .strict();
+
 export type DeviceInput = z.infer<typeof deviceInputSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -413,3 +582,19 @@ export type GroupSocketMessageInput = z.infer<typeof groupSocketMessageSchema>;
 export type RequestMediaUploadUrlInput = z.infer<typeof requestMediaUploadUrlSchema>;
 export type RequestVoiceUploadUrlInput = z.infer<typeof requestVoiceUploadUrlSchema>;
 export type CompleteMediaUploadInput = z.infer<typeof completeMediaUploadSchema>;
+export type CreateCallInput = z.infer<typeof createCallSchema>;
+export type AnswerCallInput = z.infer<typeof answerCallSchema>;
+export type EndCallInput = z.infer<typeof endCallSchema>;
+export type CallHistoryQueryInput = z.infer<typeof callHistoryQuerySchema>;
+export type CallInviteSocketInput = z.infer<typeof callInviteSocketSchema>;
+export type CallRingingSocketInput = z.infer<typeof callRingingSocketSchema>;
+export type CallAcceptSocketInput = z.infer<typeof callAcceptSocketSchema>;
+export type CallRejectSocketInput = z.infer<typeof callRejectSocketSchema>;
+export type CallCancelSocketInput = z.infer<typeof callCancelSocketSchema>;
+export type CallBusySocketInput = z.infer<typeof callBusySocketSchema>;
+export type CallEndSocketInput = z.infer<typeof callEndSocketSchema>;
+export type CallOfferSocketInput = z.infer<typeof callOfferSocketSchema>;
+export type CallAnswerSocketInput = z.infer<typeof callAnswerSocketSchema>;
+export type CallIceSocketInput = z.infer<typeof callIceSocketSchema>;
+export type IceCandidatePayload = z.infer<typeof iceCandidatePayloadSchema>;
+export type SdpDescriptionPayload = z.infer<typeof sdpDescriptionSchema>;

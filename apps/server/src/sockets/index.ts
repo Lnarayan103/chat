@@ -2,12 +2,23 @@ import type { Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import {
   SOCKET_EVENTS,
+  callAcceptSocketSchema,
+  callAnswerSocketSchema,
+  callBusySocketSchema,
+  callCancelSocketSchema,
+  callEndSocketSchema,
+  callIceSocketSchema,
+  callInviteSocketSchema,
+  callOfferSocketSchema,
+  callRejectSocketSchema,
+  callRingingSocketSchema,
   groupSocketMessageSchema,
   groupSyncSocketSchema,
   sendMessageSchema,
   socketReceiptSchema,
   syncMissedSchema,
   typingEventSchema,
+  type CallSignalEventDTO,
   type EncryptedMessageDTO,
   type GroupEpochDTO,
   type GroupEventDTO,
@@ -40,6 +51,18 @@ import {
   sendGroupMessage,
   type DeviceTarget
 } from "../modules/groups/groups.service.js";
+import {
+  acceptCall,
+  authorizeSignalingRelay,
+  cancelCall,
+  clearAllCallTimers,
+  createCall,
+  endCall,
+  markCallRinging,
+  rejectCall,
+  setCallTimeoutCallback
+} from "../modules/calls/calls.service.js";
+import { callReplayGuard } from "../modules/calls/callReplayGuard.js";
 import { attachRedisAdapter, type RedisAdapterHandle } from "./redisAdapter.js";
 
 export interface SocketAuthData {
@@ -53,6 +76,7 @@ export interface SocketServerOptions {
   messageRateLimit?: { maxEvents: number; windowMs: number };
   typingRateLimit?: { maxEvents: number; windowMs: number };
   receiptRateLimit?: { maxEvents: number; windowMs: number };
+  callRateLimit?: { maxEvents: number; windowMs: number };
   enableRedisAdapter?: boolean;
   redisUrl?: string;
 }
@@ -150,6 +174,23 @@ export async function initSocketServer(
   const receiptLimiter = new SlidingWindowRateLimiter(
     options.receiptRateLimit ?? { maxEvents: 120, windowMs: 60_000 }
   );
+  const callLimiter = new SlidingWindowRateLimiter(
+    options.callRateLimit ?? { maxEvents: 240, windowMs: 60_000 }
+  );
+
+  setCallTimeoutCallback(({ call, targets }) => {
+    emitCallEventToDevices(targets, SOCKET_EVENTS.CALL_TIMEOUT, {
+      callId: call.id,
+      conversationId: call.conversationId,
+      fromUserId: call.callerId,
+      fromDeviceId: call.callerDeviceId,
+      signalId: `timeout:${call.id}`,
+      signalSeq: 1,
+      sentAt: new Date().toISOString(),
+      call,
+      reason: "timeout"
+    });
+  });
 
   io.use(async (socket, next) => {
     try {
@@ -474,6 +515,431 @@ export async function initSocketServer(
       }
     });
 
+    // --- Phase 09: WebRTC 1:1 Audio / Video Call Signaling ---
+
+    const runCallGuard = async (ack?: unknown): Promise<boolean> => {
+      if (!callLimiter.allow(rateKey)) {
+        replyAck(ack, {
+          ok: false,
+          error: { code: "RATE_LIMITED", message: "Too many call signaling events, please slow down" }
+        });
+        return false;
+      }
+      await assertDeviceAndSessionActive(auth);
+      return true;
+    };
+
+    const handleCallError = (err: unknown, ack?: unknown) => {
+      if (err instanceof AppError && err.code === "DEVICE_REVOKED") {
+        socket.disconnect(true);
+      }
+      replyAck(ack, toAckError(err));
+    };
+
+    socket.on(SOCKET_EVENTS.CALL_INVITE, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callInviteSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call invite payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `invite:${auth.userId}:${auth.deviceId}:${parsed.data.clientCallId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        const result = await createCall(auth.userId, auth.deviceId, {
+          conversationId: parsed.data.conversationId,
+          type: parsed.data.type,
+          clientCallId: parsed.data.clientCallId,
+          dtlsFingerprint: parsed.data.dtlsFingerprint
+        });
+
+        const eventPayload: CallSignalEventDTO = {
+          callId: result.call.id,
+          conversationId: result.call.conversationId,
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          call: result.call
+        };
+
+        if (!result.duplicate) {
+          if (result.busy) {
+            emitCallEventToDevices(
+              [{ userId: auth.userId, deviceId: auth.deviceId }],
+              SOCKET_EVENTS.CALL_BUSY,
+              { ...eventPayload, reason: "busy" }
+            );
+          } else {
+            emitCallEventToDevices(result.calleeDeviceTargets, SOCKET_EVENTS.CALL_INVITE, eventPayload);
+          }
+        }
+
+        replyAck(ack, { ok: true, data: { call: result.call, duplicate: result.duplicate, busy: result.busy } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_RINGING, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callRingingSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call ringing payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        const result = await markCallRinging(parsed.data.callId, auth.userId, auth.deviceId);
+        const eventPayload: CallSignalEventDTO = {
+          callId: result.call.id,
+          conversationId: result.call.conversationId,
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          call: result.call
+        };
+        emitCallEventToDevices([result.callerTarget], SOCKET_EVENTS.CALL_RINGING, eventPayload);
+        replyAck(ack, { ok: true, data: { call: result.call } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_ACCEPT, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callAcceptSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call accept payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        const result = await acceptCall(
+          parsed.data.callId,
+          auth.userId,
+          auth.deviceId,
+          parsed.data.dtlsFingerprint
+        );
+        const eventPayload: CallSignalEventDTO = {
+          callId: result.call.id,
+          conversationId: result.call.conversationId,
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          call: result.call
+        };
+        emitCallEventToDevices([result.callerTarget], SOCKET_EVENTS.CALL_ACCEPT, eventPayload);
+        if (result.otherCalleeTargets.length > 0) {
+          emitCallEventToDevices(result.otherCalleeTargets, SOCKET_EVENTS.CALL_END, {
+            ...eventPayload,
+            reason: "answered_elsewhere"
+          });
+        }
+        replyAck(ack, { ok: true, data: { call: result.call } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_REJECT, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callRejectSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call reject payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        const result = await rejectCall(parsed.data.callId, auth.userId, auth.deviceId, parsed.data.reason);
+        const eventName = parsed.data.reason === "busy" ? SOCKET_EVENTS.CALL_BUSY : SOCKET_EVENTS.CALL_REJECT;
+        emitCallEventToDevices(result.targets, eventName, {
+          callId: result.call.id,
+          conversationId: result.call.conversationId,
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          call: result.call,
+          reason: parsed.data.reason
+        });
+        replyAck(ack, { ok: true, data: { call: result.call } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_BUSY, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callBusySocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call busy payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        const result = await rejectCall(parsed.data.callId, auth.userId, auth.deviceId, "busy");
+        emitCallEventToDevices(result.targets, SOCKET_EVENTS.CALL_BUSY, {
+          callId: result.call.id,
+          conversationId: result.call.conversationId,
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          call: result.call,
+          reason: "busy"
+        });
+        replyAck(ack, { ok: true, data: { call: result.call } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_CANCEL, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callCancelSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call cancel payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        const result = await cancelCall(parsed.data.callId, auth.userId, auth.deviceId);
+        emitCallEventToDevices(result.targets, SOCKET_EVENTS.CALL_CANCEL, {
+          callId: result.call.id,
+          conversationId: result.call.conversationId,
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          call: result.call,
+          reason: "canceled"
+        });
+        replyAck(ack, { ok: true, data: { call: result.call } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_OFFER, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callOfferSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call offer SDP payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        const { call, peerTargets } = await authorizeSignalingRelay(
+          parsed.data.callId,
+          auth.userId,
+          auth.deviceId
+        );
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        emitCallEventToDevices(peerTargets, SOCKET_EVENTS.CALL_OFFER, {
+          callId: call._id.toString(),
+          conversationId: call.conversationId.toString(),
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          sdp: parsed.data.sdp,
+          iceRestart: parsed.data.iceRestart,
+          identityEnvelopeCiphertext: parsed.data.identityEnvelopeCiphertext,
+          identityEnvelopeProtocolVersion: parsed.data.identityEnvelopeProtocolVersion
+        });
+        replyAck(ack, { ok: true, data: { relayed: true } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_ANSWER, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callAnswerSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call answer SDP payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        const { call, peerTargets } = await authorizeSignalingRelay(
+          parsed.data.callId,
+          auth.userId,
+          auth.deviceId
+        );
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        emitCallEventToDevices(peerTargets, SOCKET_EVENTS.CALL_ANSWER, {
+          callId: call._id.toString(),
+          conversationId: call.conversationId.toString(),
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          sdp: parsed.data.sdp,
+          identityEnvelopeCiphertext: parsed.data.identityEnvelopeCiphertext,
+          identityEnvelopeProtocolVersion: parsed.data.identityEnvelopeProtocolVersion
+        });
+        replyAck(ack, { ok: true, data: { relayed: true } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_ICE, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callIceSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid ICE candidate payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        const { call, peerTargets } = await authorizeSignalingRelay(
+          parsed.data.callId,
+          auth.userId,
+          auth.deviceId
+        );
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        emitCallEventToDevices(peerTargets, SOCKET_EVENTS.CALL_ICE, {
+          callId: call._id.toString(),
+          conversationId: call.conversationId.toString(),
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          candidate: parsed.data.candidate
+        });
+        replyAck(ack, { ok: true, data: { relayed: true } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.CALL_END, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!(await runCallGuard(ack))) return;
+        const parsed = callEndSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Invalid call end payload", details: parsed.error.flatten().fieldErrors }
+          });
+          return;
+        }
+        callReplayGuard.verifyAndRecord({
+          scopeKey: `${parsed.data.callId}:${auth.userId}:${auth.deviceId}`,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt
+        });
+
+        const result = await endCall(parsed.data.callId, auth.userId, auth.deviceId, parsed.data.reason);
+        emitCallEventToDevices(result.targets, SOCKET_EVENTS.CALL_END, {
+          callId: result.call.id,
+          conversationId: result.call.conversationId,
+          fromUserId: auth.userId,
+          fromDeviceId: auth.deviceId,
+          signalId: parsed.data.signalId,
+          signalSeq: parsed.data.signalSeq,
+          sentAt: parsed.data.sentAt,
+          call: result.call,
+          reason: parsed.data.reason
+        });
+        replyAck(ack, { ok: true, data: { call: result.call } });
+      } catch (err) {
+        handleCallError(err, ack);
+      }
+    });
+
     socket.on("disconnect", () => {
       // Presence broadcasting via Redis will be expanded in later phases.
     });
@@ -538,6 +1004,14 @@ export function emitGroupEvent(targets: DeviceTarget[], event: GroupEventDTO): v
   emitToDevices(targets, SOCKET_EVENTS.GROUP_EVENT_NEW, event);
 }
 
+export function emitCallEventToDevices(
+  targets: DeviceTarget[],
+  event: string,
+  payload: CallSignalEventDTO
+): void {
+  emitToDevices(targets, event, payload);
+}
+
 export function disconnectDeviceSockets(userId: string, deviceId: string): void {
   if (!ioInstance) {
     return;
@@ -546,6 +1020,8 @@ export function disconnectDeviceSockets(userId: string, deviceId: string): void 
 }
 
 export async function closeSocketServer(): Promise<void> {
+  clearAllCallTimers();
+  setCallTimeoutCallback(null);
   if (ioInstance) {
     await new Promise<void>((resolve) => {
       ioInstance?.close(() => resolve());

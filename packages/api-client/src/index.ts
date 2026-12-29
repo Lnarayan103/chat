@@ -1,7 +1,10 @@
 import type {
+  AnswerCallInput,
   ApiErrorResponse,
   AttachmentRecordDTO,
   AuthSessionResponse,
+  CallHistoryQueryInput,
+  CallRecordDTO,
   ClaimMlsKeyPackageInput,
   ClaimPreKeysInput,
   ClaimedMlsKeyPackageDTO,
@@ -9,8 +12,12 @@ import type {
   CommitMlsEpochInput,
   CompleteMediaUploadInput,
   ConversationDTO,
+  CreateCallInput,
   CreateMlsGroupInput,
   CreatePrivateConversationInput,
+  EndCallInput,
+  PaginatedCallHistoryResponse,
+  TurnCredentialsResponse,
   DeviceDTO,
   DeviceKeySummaryDTO,
   GroupDTO,
@@ -410,6 +417,50 @@ export class NarayanApiClient {
     return this.request<{ attachment: AttachmentRecordDTO }>("/voice/complete", {
       method: "POST",
       body: JSON.stringify(payload)
+    });
+  }
+
+  getTurnCredentials(options: { forceRelay?: boolean } = {}) {
+    const qs = options.forceRelay ? "?forceRelay=true" : "";
+    return this.request<TurnCredentialsResponse>(`/calls/turn-credentials${qs}`, {
+      method: "GET"
+    });
+  }
+
+  createCall(payload: CreateCallInput) {
+    return this.request<{ call: CallRecordDTO; duplicate: boolean }>("/calls", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  answerCall(callId: string, payload: AnswerCallInput = {}) {
+    return this.request<{ call: CallRecordDTO }>(`/calls/${encodeURIComponent(callId)}/answer`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  endCall(callId: string, payload: EndCallInput = { reason: "hangup" }) {
+    return this.request<{ call: CallRecordDTO }>(`/calls/${encodeURIComponent(callId)}/end`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  getCall(callId: string) {
+    return this.request<{ call: CallRecordDTO }>(`/calls/${encodeURIComponent(callId)}`, {
+      method: "GET"
+    });
+  }
+
+  getCallHistory(query: Partial<CallHistoryQueryInput> = {}) {
+    const qs = new URLSearchParams();
+    if (query.cursor !== undefined) qs.set("cursor", query.cursor);
+    if (query.limit !== undefined) qs.set("limit", String(query.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<PaginatedCallHistoryResponse>(`/calls/history${suffix}`, {
+      method: "GET"
     });
   }
 }

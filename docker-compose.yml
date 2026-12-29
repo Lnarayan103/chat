@@ -68,10 +68,16 @@ services:
     container_name: narayan-coturn
     profiles: ["calling"]
     restart: unless-stopped
+    command:
+      - "-c"
+      - "/etc/coturn/turnserver.conf"
+      - "--static-auth-secret=${TURN_STATIC_AUTH_SECRET:-change_me_in_prod_turn_secret_min_32_chars}"
+      - "--realm=${TURN_REALM:-narayan-chat}"
     ports:
-      - "3478:3478"
-      - "3478:3478/udp"
-      - "5349:5349"
+      - "127.0.0.1:3478:3478"
+      - "127.0.0.1:3478:3478/udp"
+      - "127.0.0.1:5349:5349"
+      - "49160-49200:49160-49200/udp"
     volumes:
       - ./infrastructure/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
     networks:

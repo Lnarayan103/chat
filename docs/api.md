@@ -58,6 +58,14 @@
 
 > Decryption keys, nonce prefixes, original filenames, real MIME types, durations, and waveforms travel strictly **inside** the Signal 1:1 or MLS Group E2EE message as `EncryptedMediaDescriptor` (`narayan_media` envelope).
 
+## WebRTC 1:1 Calling (`/api/v1/calls`, *Auth required*)
+- `GET /api/v1/calls/turn-credentials?forceRelay=false` — Returns short-lived ephemeral Coturn REST API TURN credentials (`expiresAtUnix:userId:deviceId`, HMAC-SHA1; `TURN_STATIC_AUTH_SECRET` is never exposed).
+- `POST /api/v1/calls` — Creates an idempotent 1:1 audio/video call (`conversationId`, `type`, `clientCallId`, optional `dtlsFingerprint`), checks simultaneous/busy state, starts ring timeout timer, and emits `call:invite` to callee's active devices (or `call:busy` if occupied).
+- `GET /api/v1/calls/history?cursor=<iso>&limit=30` — Paginated call history (includes `durationSeconds`, `endReason`, `missed`).
+- `GET /api/v1/calls/:id` — Participant-only call record lookup.
+- `PATCH /api/v1/calls/:id/answer` — Atomic accept (`ringing` → `accepted`); emits `call:accept` to caller and `call:end` (`answered_elsewhere`) to callee's sibling devices.
+- `PATCH /api/v1/calls/:id/end` — Reject, cancel, or hang up an active/ringing call and compute duration.
+
 ## Socket.IO Realtime Events
 Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <accessToken>`. All mutating events verify conversation/group membership, active device/session state, strict Zod schemas, and per-device sliding-window rate limits.
 
@@ -75,3 +83,13 @@ Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <acces
 | `group:welcome:new` | Server → Client | Deliver `mls_welcome` strictly to joining device |
 | `group:event:new` | Server → Client | Notify admins/members of membership or `device_revoked` events |
 | `group:sync` | Client → Server (ack) | Recover missed epochs + group messages after reconnect |
+| `call:invite` | Client ↔ Server (ack) | Initiate 1:1 audio/video call to callee's active devices |
+| `call:ringing` | Client ↔ Server (ack) | Callee acknowledges incoming ring |
+| `call:accept` | Client ↔ Server (ack) | Atomic answer; notifies caller + `answered_elsewhere` on sibling devices |
+| `call:reject` | Client ↔ Server (ack) | Callee rejects ringing call |
+| `call:cancel` | Client ↔ Server (ack) | Caller cancels ringing call (logged as missed) |
+| `call:busy` | Client ↔ Server (ack) | Caller/callee busy notification |
+| `call:timeout` | Server → Client | Server-side ring timer expired (logged as missed) |
+| `call:offer` / `call:answer` | Client ↔ Server (ack) | DTLS-SRTP SDP + opaque Signal-encrypted identity binding envelope |
+| `call:ice` | Client ↔ Server (ack) | Trickle ICE candidate relay strictly between accepted devices |
+| `call:end` | Client ↔ Server (ack) | Terminate call (`hangup`, `device_revoked`, `security_mismatch`, etc.) |

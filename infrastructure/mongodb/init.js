@@ -91,3 +91,11 @@ appDb.attachments.createIndex({ storageKey: 1 }, { unique: true });
 appDb.attachments.createIndex({ ownerId: 1, clientUploadId: 1 }, { unique: true });
 appDb.attachments.createIndex({ conversationId: 1, status: 1 });
 appDb.attachments.createIndex({ groupId: 1, status: 1 });
+
+appDb.createCollection("calls");
+appDb.calls.createIndex({ callerId: 1, callerDeviceId: 1, clientCallId: 1 }, { unique: true });
+appDb.calls.createIndex({ conversationId: 1, startedAt: -1 });
+appDb.calls.createIndex({ callerId: 1, startedAt: -1 });
+appDb.calls.createIndex({ calleeId: 1, startedAt: -1 });
+appDb.calls.createIndex({ status: 1, ringExpiresAt: 1 });
+appDb.calls.createIndex({ status: 1, callerId: 1, calleeId: 1 });
