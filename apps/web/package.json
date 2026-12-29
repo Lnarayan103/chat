@@ -14,6 +14,8 @@
     "@narayan-chat/api-client": "workspace:*",
     "@narayan-chat/crypto": "workspace:*",
     "@narayan-chat/shared": "workspace:*",
+    "@open-e2ee/signal-protocol-sdk": "^15.3.1",
+    "idb": "^8.0.4",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

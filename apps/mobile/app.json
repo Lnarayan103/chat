@@ -22,11 +22,17 @@
           "configureAndroidBackup": false,
           "faceIDPermission": "Allow Narayan Chat to protect your session credentials."
         }
+      ],
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
       ]
     ],
     "extra": {
       "defaultServerUrl": "http://10.0.2.2:5000",
-      "phase": "11C-foundation"
+      "phase": "11D-persistent-e2ee"
     }
   }
 }

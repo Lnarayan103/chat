@@ -1,4 +1,6 @@
 import {
+  clientStateDecoder,
+  clientStateEncoder,
   createApplicationMessage,
   createCommit,
   createGroup,
@@ -10,9 +12,14 @@ import {
   generateKeyPackage,
   getCiphersuiteImpl,
   joinGroup,
+  keyPackageDecoder,
+  keyPackageEncoder,
   mlsMessageDecoder,
   mlsMessageEncoder,
+  nobleCryptoProvider,
   nodeTypes,
+  privateKeyPackageDecoder,
+  privateKeyPackageEncoder,
   processKeyPackage,
   processMessage,
   protocolVersions,
@@ -146,10 +153,27 @@ export interface MlsCommitBundle {
   rollback(): void;
 }
 
+export interface MlsStateSnapshot {
+  version: 1;
+  userId: string;
+  deviceId: string;
+  ciphersuite: string;
+  keyPackages: Array<{
+    keyPackageBase64: string;
+    publicPackageBase64: string;
+    privatePackageBase64: string;
+  }>;
+  groups: Array<{
+    mlsGroupId: string;
+    clientStateBase64: string;
+  }>;
+}
+
 export interface NarayanMlsClientOptions {
   userId: string;
   deviceId: string;
   platform?: "web" | "android" | "node";
+  cryptoProvider?: "default" | "noble";
 }
 
 interface StoredLocalKeyPackage {
@@ -163,6 +187,8 @@ interface StoredLocalKeyPackage {
  *
  * SECURITY:
  * - Ciphersuite: MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519 (RFC 9420 suite 0x0001).
+ * - Uses pure-JS `nobleCryptoProvider` automatically on Android (Hermes lacks crypto.subtle)
+ *   or whenever SubtleCrypto is unavailable.
  * - All private KeyPackages, leaf HPKE keys, signature keys, and ratchet epoch secrets
  *   remain strictly on the client device; only public wire messages and signed GroupInfo
  *   (with public ratchet_tree extension) are returned for server distribution.
@@ -177,6 +203,7 @@ export class NarayanMlsClient {
   public readonly credentialIdentity: string;
   public readonly ciphersuite: string = MLS_CIPHERSUITE_NAME;
   public readonly platform: "web" | "android" | "node";
+  public readonly providerKind: "default" | "noble";
 
   private readonly context: MlsContext;
   private readonly cipherSuiteImpl: CiphersuiteImpl;
@@ -185,12 +212,14 @@ export class NarayanMlsClient {
 
   private constructor(
     options: NarayanMlsClientOptions,
-    cipherSuiteImpl: CiphersuiteImpl
+    cipherSuiteImpl: CiphersuiteImpl,
+    providerKind: "default" | "noble"
   ) {
     this.userId = options.userId;
     this.deviceId = options.deviceId;
     this.credentialIdentity = `${options.userId}:${options.deviceId}`;
     this.platform = options.platform ?? "node";
+    this.providerKind = providerKind;
     this.cipherSuiteImpl = cipherSuiteImpl;
     this.context = {
       cipherSuite: cipherSuiteImpl,
@@ -199,8 +228,14 @@ export class NarayanMlsClient {
   }
 
   static async create(options: NarayanMlsClientOptions): Promise<NarayanMlsClient> {
-    const impl = await getCiphersuiteImpl(MLS_CIPHERSUITE_NAME);
-    return new NarayanMlsClient(options, impl);
+    const hasSubtle = typeof globalThis.crypto?.subtle?.digest === "function";
+    const providerKind: "default" | "noble" =
+      options.cryptoProvider ?? (options.platform === "android" || !hasSubtle ? "noble" : "default");
+    const impl =
+      providerKind === "noble"
+        ? await getCiphersuiteImpl(MLS_CIPHERSUITE_NAME, nobleCryptoProvider)
+        : await getCiphersuiteImpl(MLS_CIPHERSUITE_NAME);
+    return new NarayanMlsClient(options, impl, providerKind);
   }
 
   private buildCredential(): Credential {
@@ -613,5 +648,80 @@ export class NarayanMlsClient {
    */
   deleteGroupState(mlsGroupId: string): void {
     this.groups.delete(mlsGroupId);
+  }
+
+  /**
+   * Serializes ALL local RFC 9420 MLS group states and private KeyPackages using
+   * ts-mls's canonical binary encoders. Store the returned snapshot ONLY inside an
+   * encrypted device-local vault (SQLCipher on Android, non-extractable WebCrypto
+   * IndexedDB on Web) — NEVER send it to the backend server!
+   */
+  exportSnapshot(): MlsStateSnapshot {
+    const keyPackages = Array.from(this.localKeyPackages.values()).map((kp) => ({
+      keyPackageBase64: kp.keyPackageBase64,
+      publicPackageBase64: toBase64(encode(keyPackageEncoder, kp.publicPackage)),
+      privatePackageBase64: toBase64(encode(privateKeyPackageEncoder, kp.privatePackage))
+    }));
+    const groups = Array.from(this.groups.entries()).map(([mlsGroupId, state]) => ({
+      mlsGroupId,
+      clientStateBase64: toBase64(encode(clientStateEncoder, state))
+    }));
+    return {
+      version: 1,
+      userId: this.userId,
+      deviceId: this.deviceId,
+      ciphersuite: this.ciphersuite,
+      keyPackages,
+      groups
+    };
+  }
+
+  /**
+   * Hydrates local RFC 9420 MLS group states and private KeyPackages from a previously
+   * persisted encrypted snapshot. Throws on version/owner/ciphersuite mismatch or
+   * corrupted binary state so callers fail closed rather than silently discarding keys.
+   */
+  importSnapshot(snapshot: MlsStateSnapshot): void {
+    if (snapshot.version !== 1) {
+      throw new Error(`Unsupported MLS snapshot version: ${String(snapshot.version)}`);
+    }
+    if (snapshot.userId !== this.userId || snapshot.deviceId !== this.deviceId) {
+      throw new Error("MLS snapshot owner mismatch (refusing cross-device/user key import)");
+    }
+    if (snapshot.ciphersuite !== this.ciphersuite) {
+      throw new Error(`MLS snapshot ciphersuite mismatch: ${snapshot.ciphersuite}`);
+    }
+
+    const nextKeyPackages = new Map<string, StoredLocalKeyPackage>();
+    for (const entry of snapshot.keyPackages) {
+      const pub = decode(keyPackageDecoder, fromBase64(entry.publicPackageBase64));
+      const priv = decode(privateKeyPackageDecoder, fromBase64(entry.privatePackageBase64));
+      if (!pub || !priv) {
+        throw new Error("Corrupted persisted MLS KeyPackage entry");
+      }
+      nextKeyPackages.set(entry.keyPackageBase64, {
+        keyPackageBase64: entry.keyPackageBase64,
+        publicPackage: pub,
+        privatePackage: priv
+      });
+    }
+
+    const nextGroups = new Map<string, ClientState>();
+    for (const entry of snapshot.groups) {
+      const state = decode(clientStateDecoder, fromBase64(entry.clientStateBase64));
+      if (!state) {
+        throw new Error(`Corrupted persisted MLS group state for ${entry.mlsGroupId}`);
+      }
+      nextGroups.set(entry.mlsGroupId, state);
+    }
+
+    this.localKeyPackages.clear();
+    for (const [k, v] of nextKeyPackages.entries()) {
+      this.localKeyPackages.set(k, v);
+    }
+    this.groups.clear();
+    for (const [k, v] of nextGroups.entries()) {
+      this.groups.set(k, v);
+    }
   }
 }

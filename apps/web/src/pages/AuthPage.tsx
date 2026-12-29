@@ -199,8 +199,8 @@ export function AuthPage() {
           </form>
 
           <p className="auth-footnote">
-            Phase 11B preview: E2EE session keys currently live in memory per tab. Encrypted
-            IndexedDB/OPFS persistence lands in Phase 11D.
+            E2EE sessions persist in IndexedDB protected by a non-extractable WebCrypto key.
+            Same-origin storage is not an XSS defense alone — see HttpOnly cookie hardening notes.
           </p>
         </div>
       </main>

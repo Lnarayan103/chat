@@ -4,7 +4,7 @@ import { useMobile } from "../services/MobileContext";
 import { colors } from "../theme";
 
 export function DevicesScreen() {
-  const { linkedDevices, securityEvents, revokeDevice, refreshAll } = useMobile();
+  const { cryptoStatus, linkedDevices, securityEvents, revokeDevice, refreshAll } = useMobile();
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = async () => {
@@ -22,6 +22,23 @@ export function DevicesScreen() {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     >
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Local E2EE Storage (This Device)</Text>
+        <Text style={styles.label}>
+          {cryptoStatus.ready
+            ? `Active · SQLCipher ${cryptoStatus.sqlCipherVersion ?? "enabled"}`
+            : `Locked (${cryptoStatus.errorCode ?? "INITIALIZING"})`}
+        </Text>
+        <Text style={styles.meta}>
+          MLS crypto provider: {cryptoStatus.mlsProvider ?? "pending"} · Hardware-backed Keystore
+          guaranteed: {cryptoStatus.keystore.hardwareBackedGuaranteed ? "Yes" : "No (device-dependent)"}
+        </Text>
+        <Text style={styles.meta}>{cryptoStatus.keystore.note}</Text>
+        {cryptoStatus.errorMessage && (
+          <Text style={styles.revoked}>{cryptoStatus.errorMessage}</Text>
+        )}
+      </View>
+
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Linked Devices ({linkedDevices.length})</Text>
         {linkedDevices.map((d) => (

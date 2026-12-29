@@ -213,11 +213,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (plaintext !== null) {
         plaintextCacheRef.current.set(msg.clientMessageId, plaintext);
         plaintextCacheRef.current.set(msg.id, plaintext);
+        void cryptoRef.current?.cachePlaintext(msg.clientMessageId, plaintext);
+        void cryptoRef.current?.cachePlaintext(msg.id, plaintext);
       }
       const resolvedPlain =
         plaintext ??
         plaintextCacheRef.current.get(msg.id) ??
         plaintextCacheRef.current.get(msg.clientMessageId) ??
+        cryptoRef.current?.getCachedPlaintext(msg.id) ??
+        cryptoRef.current?.getCachedPlaintext(msg.clientMessageId) ??
         null;
 
       const item: UIMessageItem = {
@@ -259,11 +263,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (plaintext !== null) {
         plaintextCacheRef.current.set(msg.clientMessageId, plaintext);
         plaintextCacheRef.current.set(msg.id, plaintext);
+        void cryptoRef.current?.cachePlaintext(msg.clientMessageId, plaintext);
+        void cryptoRef.current?.cachePlaintext(msg.id, plaintext);
       }
       const resolvedPlain =
         plaintext ??
         plaintextCacheRef.current.get(msg.id) ??
         plaintextCacheRef.current.get(msg.clientMessageId) ??
+        cryptoRef.current?.getCachedPlaintext(msg.id) ??
+        cryptoRef.current?.getCachedPlaintext(msg.clientMessageId) ??
         null;
 
       const item: UIMessageItem = {
@@ -484,6 +492,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           let plain =
             plaintextCacheRef.current.get(msg.id) ??
             plaintextCacheRef.current.get(msg.clientMessageId) ??
+            mgr?.getCachedPlaintext(msg.id) ??
+            mgr?.getCachedPlaintext(msg.clientMessageId) ??
             null;
           if (!plain && mgr && msg.senderId !== session?.user.id) {
             plain = await mgr.decryptPrivateMessage(msg);
@@ -519,6 +529,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           let plain =
             plaintextCacheRef.current.get(msg.id) ??
             plaintextCacheRef.current.get(msg.clientMessageId) ??
+            mgr?.getCachedPlaintext(msg.id) ??
+            mgr?.getCachedPlaintext(msg.clientMessageId) ??
             null;
           if (!plain && mgr && grp && msg.senderId !== session?.user.id) {
             plain = await mgr.decryptGroupMessage(grp.mlsGroupId, msg);

@@ -4,7 +4,7 @@ Self-hosted, end-to-end encrypted messaging platform (Web + Android + Node.js/Ex
 
 > **Current Status:** Backend Phases **01–10** implemented and verified (monorepo, Argon2id auth, rotating refresh tokens, device registration/revocation, opaque messaging, Socket.IO realtime, Signal Protocol PQXDH + Double Ratchet 1:1 E2EE via `@open-e2ee/signal-protocol-sdk`, RFC 9420 MLS group messaging via `ts-mls@2.0.1`, chunked AES-256-GCM encrypted media & voice via RustFS/S3 presigned URLs, WebRTC 1:1 calling with Coturn TURN REST credentials and Signal-bound DTLS-SRTP, privacy settings, mutual blocking, reporting, linked devices, export & account deletion).
 >
-> **Active Milestone:** Phase **11A–11B** (Web client foundation & messaging UI with real Signal/MLS integration). See [docs/security.md](docs/security.md) for current limitations and pending production audit items (including independent cryptographic audits, backup purge scheduler, and atomic deletion/S3 cleanup queue).
+> **Active Milestone:** Phase **11D** (Persistent E2EE storage: Web IndexedDB + non-extractable WebCrypto wrapping key; Android SQLCipher via `expo-sqlite` + `expo-secure-store` + Hermes `nobleCryptoProvider`). See [docs/security.md](docs/security.md) and [docs/auth-cookie-architecture.md](docs/auth-cookie-architecture.md) for current limitations and pending production audit items (including physical Android APK acceptance in Phase 11F, independent cryptographic audits, backup purge scheduler, and atomic deletion/S3 cleanup queue).
 
 ## Quick Start (Local Dev)
 
@@ -53,10 +53,10 @@ Self-hosted, end-to-end encrypted messaging platform (Web + Android + Node.js/Ex
 ## Workspace Structure
 
 - `apps/server` — Express REST API (`/api/v1`), Socket.IO gateway, MongoDB models (Phases 01–10)
-- `apps/web` — React + Vite + TypeScript client (Phase 11A–11B done; persistent encrypted IndexedDB/OPFS in 11D)
-- `apps/mobile` — React Native + Expo SDK 58 Android foundation (`expo-dev-client`, `expo-secure-store`, React Navigation, Socket.IO; Phase 11C done, Phase 11D SQLCipher + Hermes WebCrypto next)
+- `apps/web` — React + Vite + TypeScript client (Phase 11A–11D: persistent Signal IndexedDB + non-extractable WebCrypto AES-GCM-256 MLS vault)
+- `apps/mobile` — React Native + Expo SDK 58 Android client (`expo-dev-client`, `expo-secure-store`, `expo-sqlite` with `useSQLCipher: true`, Hermes `nobleCryptoProvider`; physical APK acceptance pending in Phase 11F)
 - `packages/shared` — Constants, DTO types, strict Zod validation schemas
-- `packages/crypto` — Client-side Signal 1:1 E2EE, RFC 9420 MLS groups, chunked AES-256-GCM media/voice, WebRTC controller & DTLS identity binding
+- `packages/crypto` — Client-side Signal 1:1 E2EE, RFC 9420 MLS groups (with `exportSnapshot`/`importSnapshot` + `nobleCryptoProvider`), encrypted vault primitives, chunked AES-256-GCM media/voice, WebRTC controller & DTLS identity binding
 - `packages/api-client` — Shared typed HTTP client
 - `infrastructure/` — Docker, MongoDB init, Nginx, Coturn templates
-- `docs/` — [Architecture](docs/architecture.md), [Database](docs/database.md), [API](docs/api.md), [Security](docs/security.md), [Crypto Eval](docs/crypto-evaluation.md), [MLS Eval](docs/mls-evaluation.md)
+- `docs/` — [Architecture](docs/architecture.md), [Database](docs/database.md), [API](docs/api.md), [Security](docs/security.md), [Auth Cookie Eval](docs/auth-cookie-architecture.md), [Crypto Eval](docs/crypto-evaluation.md), [MLS Eval](docs/mls-evaluation.md)
