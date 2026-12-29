@@ -117,16 +117,28 @@ export class NarayanApiClient {
     }
 
     const text = await res.text();
-    const json = text ? (JSON.parse(text) as unknown) : undefined;
+    let json: unknown = undefined;
+    if (text) {
+      try {
+        json = JSON.parse(text) as unknown;
+      } catch {
+        json = undefined;
+      }
+    }
 
     if (!res.ok) {
       const errBody = json as Partial<ApiErrorResponse> | undefined;
+      const fallbackMessage = text && !json ? text.slice(0, 200) : res.statusText;
       throw new ApiClientError(
         res.status,
         errBody?.error?.code ?? "REQUEST_FAILED",
-        errBody?.error?.message ?? res.statusText,
+        errBody?.error?.message ?? fallbackMessage,
         errBody?.error?.details
       );
+    }
+
+    if (text && json === undefined) {
+      throw new ApiClientError(res.status, "INVALID_JSON", "Server returned non-JSON response");
     }
 
     return json as T;

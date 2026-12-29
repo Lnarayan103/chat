@@ -2,11 +2,28 @@
   "name": "@narayan-chat/web",
   "private": true,
   "version": "0.1.0",
-  "description": "Narayan Chat Web client (React + Vite + TypeScript) - planned for Phase 11",
+  "description": "Narayan Chat Web client (React + Vite + TypeScript)",
   "type": "module",
   "scripts": {
-    "dev": "echo \"Web client scaffolded; Vite app setup starts in Phase 11.\"",
-    "build": "echo \"Web client not yet implemented (Phase 11 placeholder).\"",
-    "typecheck": "echo \"Web client typecheck skipped (Phase 11 placeholder).\""
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@narayan-chat/api-client": "workspace:*",
+    "@narayan-chat/crypto": "workspace:*",
+    "@narayan-chat/shared": "workspace:*",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.8.2",
+    "vite": "^6.3.5"
   }
 }

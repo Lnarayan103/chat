@@ -4,12 +4,12 @@ Self-hosted, end-to-end encrypted messaging platform targeting Web (React + Vite
 
 ## High-Level Components
 
-- **Web (`apps/web`)**: React + Vite + TypeScript client (Phase 11).
-- **Mobile (`apps/mobile`)**: React Native + Expo + TypeScript Android client (Phase 11).
+- **Web (`apps/web`)**: React + Vite + TypeScript client (Phase 11A–11B active).
+- **Mobile (`apps/mobile`)**: React Native + Expo + TypeScript Android client (Phase 11C planned).
 - **Server (`apps/server`)**: Express REST API (`/api/v1`), Socket.IO realtime gateway (with optional Redis adapter via `SOCKET_REDIS_ENABLED=true` & `REDIS_URL`), MongoDB via Mongoose.
 - **Shared Packages**:
   - `@narayan-chat/shared`: Constants, DTO types, strict Zod validation schemas.
-  - `@narayan-chat/crypto`: Client-side E2EE interfaces (audited Signal Protocol + MLS integration scheduled for Phases 06–07).
+  - `@narayan-chat/crypto`: Client-side Signal Protocol PQXDH + Double Ratchet (`@open-e2ee/signal-protocol-sdk`), RFC 9420 MLS group messaging (`ts-mls@2.0.1`), chunked AES-256-GCM media/voice (`@noble/ciphers`, `@noble/hashes`), and WebRTC controller with Signal-authenticated DTLS-SRTP binding.
   - `@narayan-chat/api-client`: Typed HTTP client shared by Web and Mobile.
 - **Infrastructure (`docker-compose.yml`)**: MongoDB, Redis, S3-compatible object storage (RustFS, drop-in for archived MinIO), Coturn (`calling` profile).
 
@@ -27,4 +27,6 @@ Self-hosted, end-to-end encrypted messaging platform targeting Web (React + Vite
 | 08 | Client-side chunked AES-256-GCM encrypted media & voice messages via S3 presigned URLs (RustFS / MinIO SDK) | Done |
 | 09 | 1:1 WebRTC audio/video calling, Coturn TURN REST credentials, DTLS-SRTP Signal identity binding | Done |
 | 10 | Advanced privacy settings, blocking, reporting, linked devices, remote logout, export & deletion | Done |
-| 11–12 | Web & Android clients, security audit & production deploy | Planned |
+| 11A–11B | Web client foundation, auth, Socket.IO, 1:1 E2EE & MLS chat, privacy & linked devices | Active |
+| 11C–11F | Android Expo dev build, encrypted persistent stores, streaming media/calling, E2E acceptance | Planned |
+| 12 | Backup purge scheduler, atomic deletion queue, third-party crypto audit & production deploy | Planned |
