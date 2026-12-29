@@ -4,7 +4,7 @@ Self-hosted, end-to-end encrypted messaging platform (Web + Android + Node.js/Ex
 
 > **Current Status:** Backend Phases **01–10** implemented and verified (monorepo, Argon2id auth, rotating refresh tokens, device registration/revocation, opaque messaging, Socket.IO realtime, Signal Protocol PQXDH + Double Ratchet 1:1 E2EE via `@open-e2ee/signal-protocol-sdk`, RFC 9420 MLS group messaging via `ts-mls@2.0.1`, chunked AES-256-GCM encrypted media & voice via RustFS/S3 presigned URLs, WebRTC 1:1 calling with Coturn TURN REST credentials and Signal-bound DTLS-SRTP, privacy settings, mutual blocking, reporting, linked devices, export & account deletion).
 >
-> **Active Milestone:** Phase **11D** (Persistent E2EE storage: Web IndexedDB + non-extractable WebCrypto wrapping key; Android SQLCipher via `expo-sqlite` + `expo-secure-store` + Hermes `nobleCryptoProvider`). See [docs/security.md](docs/security.md) and [docs/auth-cookie-architecture.md](docs/auth-cookie-architecture.md) for current limitations and pending production audit items (including physical Android APK acceptance in Phase 11F, independent cryptographic audits, backup purge scheduler, and atomic deletion/S3 cleanup queue).
+> **Active Milestone:** Phase **11F** (Physical-device E2EE acceptance gating Phase 11E). See [docs/phase-11f-acceptance.md](docs/phase-11f-acceptance.md), [docs/security.md](docs/security.md), and [docs/auth-cookie-architecture.md](docs/auth-cookie-architecture.md) for the verified Web Signal IndexedDB encryption audit, Android SQLCipher runbook, and pending production blockers.
 
 ## Quick Start (Local Dev)
 

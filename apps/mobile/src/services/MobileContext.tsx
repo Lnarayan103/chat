@@ -47,6 +47,7 @@ const INITIAL_CRYPTO_STATUS: AndroidCryptoStatus = {
   ready: false,
   signalReady: false,
   mlsReady: false,
+  sqlCipherProvider: null,
   sqlCipherVersion: null,
   mlsProvider: null,
   keystore: getAndroidKeystoreCapabilityReport(),

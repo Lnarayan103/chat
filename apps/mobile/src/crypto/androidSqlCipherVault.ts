@@ -50,6 +50,7 @@ export class AndroidSqlCipherVault implements EncryptedBlobVault {
   private readonly keySlot: string;
   private db: SQLite.SQLiteDatabase | null = null;
   private cipherVersion: string | null = null;
+  private cipherProvider: string | null = null;
 
   constructor(params: { namespace: string }) {
     const safe = sanitizeDbName(params.namespace);
@@ -61,28 +62,48 @@ export class AndroidSqlCipherVault implements EncryptedBlobVault {
     return this.cipherVersion;
   }
 
-  async open(): Promise<{ cipherVersion: string; migratedFrom: number; currentSchema: number }> {
-    if (this.db && this.cipherVersion) {
+  getCipherProvider(): string | null {
+    return this.cipherProvider;
+  }
+
+  async open(): Promise<{
+    cipherVersion: string;
+    cipherProvider: string;
+    migratedFrom: number;
+    currentSchema: number;
+  }> {
+    if (this.db && this.cipherVersion && this.cipherProvider) {
       return {
         cipherVersion: this.cipherVersion,
+        cipherProvider: this.cipherProvider,
         migratedFrom: PERSISTENT_STORE_SCHEMA_VERSION,
         currentSchema: PERSISTENT_STORE_SCHEMA_VERSION
       };
     }
 
     // 1. Fail closed immediately if this binary was built without SQLCipher codec
+    //    (mirrors @open-e2ee/signal-protocol-sdk expo/driver.js: check cipher_provider first)
     const probeDb = await SQLite.openDatabaseAsync(":memory:", { useNewConnection: true });
     let cipherVersion: string | null = null;
+    let cipherProvider: string | null = null;
     try {
-      const row = await probeDb.getFirstAsync<{ cipher_version?: string }>("PRAGMA cipher_version");
-      if (typeof row?.cipher_version === "string" && row.cipher_version.length > 0) {
-        cipherVersion = row.cipher_version;
+      const providerRow = await probeDb.getFirstAsync<{ cipher_provider?: string }>(
+        "PRAGMA cipher_provider"
+      );
+      if (typeof providerRow?.cipher_provider === "string" && providerRow.cipher_provider.length > 0) {
+        cipherProvider = providerRow.cipher_provider;
+        const versionRow = await probeDb.getFirstAsync<{ cipher_version?: string }>(
+          "PRAGMA cipher_version"
+        );
+        if (typeof versionRow?.cipher_version === "string" && versionRow.cipher_version.length > 0) {
+          cipherVersion = versionRow.cipher_version;
+        }
       }
     } finally {
       await probeDb.closeAsync();
     }
 
-    if (!cipherVersion) {
+    if (!cipherProvider || !cipherVersion) {
       throw new StoreCorruptionError(
         "SQLCIPHER_UNAVAILABLE",
         "expo-sqlite build has no SQLCipher codec. Build with expo-dev-client / EAS / `expo run:android` with `useSQLCipher: true` (Expo Go is NOT supported for encrypted storage)."
@@ -152,8 +173,10 @@ export class AndroidSqlCipherVault implements EncryptedBlobVault {
 
       this.db = database;
       this.cipherVersion = cipherVersion;
+      this.cipherProvider = cipherProvider;
       return {
         cipherVersion,
+        cipherProvider,
         migratedFrom,
         currentSchema: PERSISTENT_STORE_SCHEMA_VERSION
       };

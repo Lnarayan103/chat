@@ -1,11 +1,15 @@
 import React, { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import type { CryptoSelfTestResult } from "@narayan-chat/crypto";
+import { runHermesCryptoSelfTest } from "../crypto/hermesPolyfill";
 import { useMobile } from "../services/MobileContext";
 import { colors } from "../theme";
 
 export function DevicesScreen() {
   const { cryptoStatus, linkedDevices, securityEvents, revokeDevice, refreshAll } = useMobile();
   const [refreshing, setRefreshing] = useState(false);
+  const [liveSelfTest, setLiveSelfTest] = useState<CryptoSelfTestResult | null>(null);
+  const [testingCrypto, setTestingCrypto] = useState(false);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -16,6 +20,18 @@ export function DevicesScreen() {
     }
   };
 
+  const onRunSelfTest = async () => {
+    setTestingCrypto(true);
+    try {
+      const res = await runHermesCryptoSelfTest();
+      setLiveSelfTest(res);
+    } finally {
+      setTestingCrypto(false);
+    }
+  };
+
+  const activeTest = liveSelfTest ?? cryptoStatus.selfTest;
+
   return (
     <ScrollView
       style={styles.container}
@@ -23,17 +39,45 @@ export function DevicesScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     >
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Local E2EE Storage (This Device)</Text>
+        <Text style={styles.cardTitle}>Local E2EE Storage (Phase 11F Diagnostics)</Text>
         <Text style={styles.label}>
           {cryptoStatus.ready
             ? `Active · SQLCipher ${cryptoStatus.sqlCipherVersion ?? "enabled"}`
             : `Locked (${cryptoStatus.errorCode ?? "INITIALIZING"})`}
         </Text>
         <Text style={styles.meta}>
+          cipher_provider: {cryptoStatus.sqlCipherProvider ?? "unavailable"} · cipher_version:{" "}
+          {cryptoStatus.sqlCipherVersion ?? "unavailable"}
+        </Text>
+        <Text style={styles.meta}>
           MLS crypto provider: {cryptoStatus.mlsProvider ?? "pending"} · Hardware-backed Keystore
           guaranteed: {cryptoStatus.keystore.hardwareBackedGuaranteed ? "Yes" : "No (device-dependent)"}
         </Text>
         <Text style={styles.meta}>{cryptoStatus.keystore.note}</Text>
+        {activeTest && (
+          <View style={{ marginTop: 8 }}>
+            <Text style={styles.meta}>
+              Hermes self-test: {activeTest.ok ? "PASS (5/5)" : "FAIL"} · subtle:{" "}
+              {activeTest.runtime.hasWebCryptoSubtle ? "present" : "absent (using noble)"}
+            </Text>
+            <Text style={styles.meta}>
+              csprng: {activeTest.checks.csprng ? "OK" : "FAIL"} · sha256:{" "}
+              {activeTest.checks.sha256 ? "OK" : "FAIL"} · aes256Gcm:{" "}
+              {activeTest.checks.aes256Gcm ? "OK" : "FAIL"} · mls:{" "}
+              {activeTest.checks.mlsCiphersuite ? "OK" : "FAIL"} · ed25519:{" "}
+              {activeTest.checks.ed25519SignVerify ? "OK" : "FAIL"}
+            </Text>
+          </View>
+        )}
+        <Pressable
+          style={[styles.revokeBtn, { alignSelf: "flex-start", marginTop: 10 }]}
+          disabled={testingCrypto}
+          onPress={() => void onRunSelfTest()}
+        >
+          <Text style={[styles.revokeText, { color: colors.accent }]}>
+            {testingCrypto ? "Running…" : "Re-run E2EE Self-Test"}
+          </Text>
+        </Pressable>
         {cryptoStatus.errorMessage && (
           <Text style={styles.revoked}>{cryptoStatus.errorMessage}</Text>
         )}

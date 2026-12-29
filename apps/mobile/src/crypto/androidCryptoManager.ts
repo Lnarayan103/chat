@@ -40,6 +40,7 @@ export interface AndroidCryptoStatus {
   ready: boolean;
   signalReady: boolean;
   mlsReady: boolean;
+  sqlCipherProvider: string | null;
   sqlCipherVersion: string | null;
   mlsProvider: "noble" | "default" | null;
   keystore: KeystoreCapabilityReport;
@@ -88,6 +89,7 @@ export class AndroidCryptoManager {
         ready: true,
         signalReady: true,
         mlsReady: true,
+        sqlCipherProvider: this.vault.getCipherProvider(),
         sqlCipherVersion: this.vault.getCipherVersion(),
         mlsProvider: this.mlsClient.providerKind,
         keystore,
@@ -107,6 +109,7 @@ export class AndroidCryptoManager {
         ready: false,
         signalReady: false,
         mlsReady: false,
+        sqlCipherProvider: null,
         sqlCipherVersion: null,
         mlsProvider: null,
         keystore,
@@ -119,15 +122,18 @@ export class AndroidCryptoManager {
 
     // 2. Open SQLCipher vault for MLS state + local plaintext cache
     let sqlCipherVersion: string;
+    let sqlCipherProvider: string;
     try {
       const opened = await this.vault.open();
       sqlCipherVersion = opened.cipherVersion;
+      sqlCipherProvider = opened.cipherProvider;
     } catch (err) {
       const code = err instanceof StoreCorruptionError ? err.code : "SQLCIPHER_OPEN_FAILED";
       return {
         ready: false,
         signalReady: false,
         mlsReady: false,
+        sqlCipherProvider: null,
         sqlCipherVersion: null,
         mlsProvider: null,
         keystore,
@@ -156,6 +162,7 @@ export class AndroidCryptoManager {
         ready: false,
         signalReady: false,
         mlsReady: false,
+        sqlCipherProvider,
         sqlCipherVersion,
         mlsProvider: null,
         keystore,
@@ -238,6 +245,7 @@ export class AndroidCryptoManager {
       ready: true,
       signalReady: true,
       mlsReady: true,
+      sqlCipherProvider,
       sqlCipherVersion,
       mlsProvider: mls.providerKind,
       keystore,

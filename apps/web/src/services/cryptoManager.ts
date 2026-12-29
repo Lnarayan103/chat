@@ -22,17 +22,20 @@ const REGISTERED_FLAG_KEY = "signal_keys_registered_v1";
 const PLAINTEXT_CACHE_KEY = "local_plaintext_cache_v1";
 
 /**
- * Browser-side E2EE manager with PERSISTENT encrypted storage (Phase 11D):
+ * Browser-side E2EE manager with PERSISTENT storage (Phase 11D / audited in 11F):
  * - Signal 1:1 identity, signed prekeys, OTPs, and Double Ratchet sessions persist in
- *   the Signal SDK's `IndexedDbSignalProtocolStore` (survives full page reload / restart).
+ *   the Signal SDK's `IndexedDbSignalProtocolStore` (`signal-protocol-storage`).
+ *   AUDIT NOTE: Record values ARE encrypted with AES-256-GCM, BUT the SDK stores the raw
+ *   32-byte `databaseKey` in plaintext inside the SAME IndexedDB (`metadata['databaseKey']`,
+ *   `custody: "same-origin"`) and shares one DB name per origin.
  * - RFC 9420 MLS group states, local private KeyPackages, and local decrypted message cache
  *   persist in `WebEncryptedIndexedDbVault` protected by a NON-EXTRACTABLE WebCrypto
- *   AES-GCM-256 CryptoKey (`extractable: false`).
+ *   AES-GCM-256 CryptoKey (`extractable: false`) in a per-account IndexedDB database.
  *
  * SECURITY BOUNDARY NOTE:
- * Same-origin IndexedDB does NOT protect against XSS by itself. Pair with strict CSP and
- * migrate refresh tokens to HttpOnly; Secure; SameSite=Strict cookies before production
- * (see docs/auth-cookie-architecture.md).
+ * Neither store protects against active same-origin XSS. Pair with strict CSP and migrate
+ * refresh tokens to HttpOnly; Secure; SameSite=Strict cookies before production
+ * (see docs/auth-cookie-architecture.md and docs/phase-11f-acceptance.md).
  */
 export class WebCryptoManager {
   private readonly userId: string;
