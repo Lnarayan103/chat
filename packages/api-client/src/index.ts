@@ -1,0 +1,155 @@
+import type {
+  ApiErrorResponse,
+  AuthSessionResponse,
+  DeviceDTO,
+  LoginInput,
+  LogoutInput,
+  PublicUserDTO,
+  RefreshTokenInput,
+  RegisterInput,
+  UpdateProfileInput
+} from "@narayan-chat/shared";
+
+export interface ApiClientConfig {
+  baseUrl: string;
+  getAccessToken?: () => string | null | Promise<string | null>;
+}
+
+export class ApiClientError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export class NarayanApiClient {
+  private readonly baseUrl: string;
+  private readonly getAccessToken?: () => string | null | Promise<string | null>;
+
+  constructor(config: ApiClientConfig) {
+    this.baseUrl = config.baseUrl.replace(/\/+$/, "");
+    this.getAccessToken = config.getAccessToken;
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
+    const headers = new Headers(init.headers);
+    if (!headers.has("Content-Type") && init.body !== undefined) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    if (auth && this.getAccessToken) {
+      const token = await this.getAccessToken();
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
+    }
+
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      ...init,
+      headers
+    });
+
+    if (res.status === 204) {
+      return undefined as T;
+    }
+
+    const text = await res.text();
+    const json = text ? (JSON.parse(text) as unknown) : undefined;
+
+    if (!res.ok) {
+      const errBody = json as Partial<ApiErrorResponse> | undefined;
+      throw new ApiClientError(
+        res.status,
+        errBody?.error?.code ?? "REQUEST_FAILED",
+        errBody?.error?.message ?? res.statusText,
+        errBody?.error?.details
+      );
+    }
+
+    return json as T;
+  }
+
+  health() {
+    return this.request<{ status: string; application: string; version: string; database: string }>(
+      "/health",
+      { method: "GET" },
+      false
+    );
+  }
+
+  register(payload: RegisterInput) {
+    return this.request<AuthSessionResponse>(
+      "/auth/register",
+      { method: "POST", body: JSON.stringify(payload) },
+      false
+    );
+  }
+
+  login(payload: LoginInput) {
+    return this.request<AuthSessionResponse>(
+      "/auth/login",
+      { method: "POST", body: JSON.stringify(payload) },
+      false
+    );
+  }
+
+  refresh(payload: RefreshTokenInput) {
+    return this.request<AuthSessionResponse>(
+      "/auth/refresh",
+      { method: "POST", body: JSON.stringify(payload) },
+      false
+    );
+  }
+
+  logout(payload: LogoutInput = {}) {
+    return this.request<void>("/auth/logout", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  me() {
+    return this.request<{ user: PublicUserDTO; device: DeviceDTO }>("/auth/me", {
+      method: "GET"
+    });
+  }
+
+  updateProfile(payload: UpdateProfileInput) {
+    return this.request<{ user: PublicUserDTO }>("/users/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  searchUsers(query: string) {
+    const qs = new URLSearchParams({ q: query });
+    return this.request<{ users: PublicUserDTO[] }>(`/users/search?${qs.toString()}`, {
+      method: "GET"
+    });
+  }
+
+  getUser(id: string) {
+    return this.request<{ user: PublicUserDTO }>(`/users/${encodeURIComponent(id)}`, {
+      method: "GET"
+    });
+  }
+
+  listDevices() {
+    return this.request<{ devices: DeviceDTO[] }>("/users/me/devices", {
+      method: "GET"
+    });
+  }
+
+  revokeDevice(deviceId: string) {
+    return this.request<void>(`/users/me/devices/${encodeURIComponent(deviceId)}`, {
+      method: "DELETE"
+    });
+  }
+}

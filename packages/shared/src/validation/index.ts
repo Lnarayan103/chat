@@ -1,0 +1,69 @@
+import { z } from "zod";
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, "Username must be at least 3 characters")
+  .max(32, "Username must be at most 32 characters")
+  .regex(
+    /^[a-z0-9._-]+$/,
+    "Username may only contain lowercase letters, numbers, dots, underscores, and hyphens"
+  );
+
+export const passwordSchema = z
+  .string()
+  .min(10, "Password must be at least 10 characters")
+  .max(128, "Password must be at most 128 characters");
+
+export const deviceInputSchema = z.object({
+  deviceId: z
+    .string()
+    .trim()
+    .min(4, "deviceId must be at least 4 characters")
+    .max(128, "deviceId must be at most 128 characters")
+    .regex(/^[a-zA-Z0-9._:-]+$/, "deviceId contains invalid characters"),
+  deviceName: z.string().trim().min(1, "deviceName is required").max(80),
+  identityPublicKey: z.string().trim().min(1).max(2048).optional(),
+  registrationId: z.number().int().positive().max(2_147_483_647).optional()
+});
+
+export const registerSchema = z.object({
+  username: usernameSchema,
+  displayName: z.string().trim().min(1, "displayName is required").max(64),
+  email: z.string().trim().toLowerCase().email("Invalid email address").optional(),
+  password: passwordSchema,
+  device: deviceInputSchema
+});
+
+export const loginSchema = z.object({
+  username: usernameSchema,
+  password: z.string().min(1, "Password is required").max(128),
+  device: deviceInputSchema
+});
+
+export const refreshTokenSchema = z.object({
+  refreshToken: z.string().trim().min(16, "Invalid refresh token")
+});
+
+export const logoutSchema = z.object({
+  refreshToken: z.string().trim().min(16).optional()
+});
+
+export const updateProfileSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(64).optional(),
+    bio: z.string().trim().max(240).optional(),
+    avatar: z.string().trim().url("Avatar must be a valid URL").nullable().optional(),
+    email: z.string().trim().toLowerCase().email().nullable().optional()
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided for update"
+  });
+
+export type DeviceInput = z.infer<typeof deviceInputSchema>;
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;
+export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
+export type LogoutInput = z.infer<typeof logoutSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

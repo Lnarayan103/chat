@@ -1,0 +1,40 @@
+import { createServer } from "node:http";
+import { createApp } from "./app.js";
+import { connectDatabase, disconnectDatabase } from "./config/database.js";
+import { env } from "./config/env.js";
+import { initSocketServer } from "./sockets/index.js";
+
+async function bootstrap(): Promise<void> {
+  await connectDatabase();
+
+  const app = createApp();
+  const httpServer = createServer(app);
+  const io = initSocketServer(httpServer);
+
+  httpServer.listen(env.PORT, () => {
+    console.log(`Narayan Chat API running on port ${env.PORT} (${env.NODE_ENV})`);
+  });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    io.close(() => {
+      httpServer.close(async () => {
+        await disconnectDatabase();
+        process.exit(0);
+      });
+    });
+
+    setTimeout(() => {
+      console.error("Forced shutdown after timeout");
+      process.exit(1);
+    }, 10_000).unref();
+  };
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+}
+
+bootstrap().catch((err) => {
+  console.error("Failed to start Narayan Chat server:", err);
+  process.exit(1);
+});

@@ -1,0 +1,11 @@
+{
+  "name": "@narayan-chat/mobile",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Narayan Chat Android client (React Native + Expo + TypeScript) - planned for Phase 11",
+  "scripts": {
+    "start": "echo \"Mobile client scaffolded; Expo app setup starts in Phase 11.\"",
+    "build": "echo \"Mobile client not yet implemented (Phase 11 placeholder).\"",
+    "typecheck": "echo \"Mobile client typecheck skipped (Phase 11 placeholder).\""
+  }
+}

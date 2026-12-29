@@ -1,0 +1,53 @@
+import express, { type Express } from "express";
+import cors from "cors";
+import helmet from "helmet";
+import { API_PREFIX, APP_NAME, APP_VERSION } from "@narayan-chat/shared";
+import { env } from "./config/env.js";
+import { getDatabaseStatus } from "./config/database.js";
+import { errorHandler, notFoundHandler } from "./middleware/error.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
+import { usersRouter } from "./modules/users/users.routes.js";
+
+export function createApp(): Express {
+  const app = express();
+
+  app.disable("x-powered-by");
+  app.use(helmet());
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Allow non-browser clients (curl, native mobile) with no Origin header
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (env.allowedOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+      credentials: false
+    })
+  );
+  app.use(express.json({ limit: "1mb" }));
+
+  app.get(`${API_PREFIX}/health`, (_req, res) => {
+    const database = getDatabaseStatus();
+    const isHealthy = database === "connected";
+    res.status(isHealthy ? 200 : 503).json({
+      status: isHealthy ? "ok" : "degraded",
+      application: APP_NAME,
+      version: APP_VERSION,
+      database
+    });
+  });
+
+  app.use(`${API_PREFIX}/auth`, authRouter);
+  app.use(`${API_PREFIX}/users`, usersRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
