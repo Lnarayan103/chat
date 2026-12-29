@@ -293,6 +293,98 @@ export const groupSocketMessageSchema = sendGroupMessageSchema
   })
   .strict();
 
+export const sha256HexSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-f0-9]{64}$/, "ciphertextSha256 must be a 64-character lowercase hex SHA-256 digest");
+
+export const requestMediaUploadUrlSchema = z
+  .object({
+    scope: z.enum(["private", "group"]),
+    conversationId: z.string().trim().min(1).max(64).optional(),
+    groupId: z.string().trim().min(1).max(64).optional(),
+    category: z.enum(["image", "video", "document", "voice"]),
+    clientUploadId: z
+      .string()
+      .trim()
+      .min(8, "clientUploadId must be at least 8 characters")
+      .max(128)
+      .regex(/^[a-zA-Z0-9._:-]+$/, "clientUploadId contains invalid characters"),
+    encryptedSize: z.number().int().positive(),
+    ciphertextSha256: sha256HexSchema
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.scope === "private" && !data.conversationId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["conversationId"],
+        message: "conversationId is required when scope is private"
+      });
+    }
+    if (data.scope === "private" && data.groupId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["groupId"],
+        message: "groupId must not be set when scope is private"
+      });
+    }
+    if (data.scope === "group" && !data.groupId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["groupId"],
+        message: "groupId is required when scope is group"
+      });
+    }
+    if (data.scope === "group" && data.conversationId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["conversationId"],
+        message: "conversationId must not be set when scope is group"
+      });
+    }
+  });
+
+export const requestVoiceUploadUrlSchema = z
+  .object({
+    scope: z.enum(["private", "group"]),
+    conversationId: z.string().trim().min(1).max(64).optional(),
+    groupId: z.string().trim().min(1).max(64).optional(),
+    clientUploadId: z
+      .string()
+      .trim()
+      .min(8)
+      .max(128)
+      .regex(/^[a-zA-Z0-9._:-]+$/),
+    encryptedSize: z.number().int().positive(),
+    ciphertextSha256: sha256HexSchema
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.scope === "private" && !data.conversationId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["conversationId"],
+        message: "conversationId is required when scope is private"
+      });
+    }
+    if (data.scope === "group" && !data.groupId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["groupId"],
+        message: "groupId is required when scope is group"
+      });
+    }
+  });
+
+export const completeMediaUploadSchema = z
+  .object({
+    attachmentId: z.string().trim().min(1).max(64),
+    ciphertextSha256: sha256HexSchema.optional()
+  })
+  .strict();
+
 export type DeviceInput = z.infer<typeof deviceInputSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -318,3 +410,6 @@ export type SendGroupMessageInput = z.infer<typeof sendGroupMessageSchema>;
 export type GroupEpochQueryInput = z.infer<typeof groupEpochQuerySchema>;
 export type GroupSyncSocketInput = z.infer<typeof groupSyncSocketSchema>;
 export type GroupSocketMessageInput = z.infer<typeof groupSocketMessageSchema>;
+export type RequestMediaUploadUrlInput = z.infer<typeof requestMediaUploadUrlSchema>;
+export type RequestVoiceUploadUrlInput = z.infer<typeof requestVoiceUploadUrlSchema>;
+export type CompleteMediaUploadInput = z.infer<typeof completeMediaUploadSchema>;

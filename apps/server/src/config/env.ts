@@ -16,7 +16,17 @@ const envSchema = z.object({
   SOCKET_REDIS_ENABLED: z
     .enum(["true", "false"])
     .default("false")
-    .transform((v) => v === "true")
+    .transform((v) => v === "true"),
+  MINIO_ENDPOINT: z.string().default("127.0.0.1"),
+  MINIO_PORT: z.coerce.number().int().min(1).max(65535).default(9000),
+  MINIO_USE_SSL: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  MINIO_ROOT_USER: z.string().default("narayan_minio"),
+  MINIO_ROOT_PASSWORD: z.string().default("change_me_in_prod_minio"),
+  MINIO_BUCKET: z.string().default("narayan-encrypted-media"),
+  MINIO_PRESIGN_EXPIRY_SECONDS: z.coerce.number().int().min(1).max(900).default(120)
 });
 
 const parsed = envSchema.safeParse(process.env);

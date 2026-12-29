@@ -48,6 +48,16 @@
 - `GET /api/v1/groups/:id/messages?limit=30&cursor=<seq>&afterSeq=<seq>` — Paginate/recover encrypted group messages scoped to `[joinedAtEpoch, removedInEpoch)`.
 - `GET /api/v1/groups/:id/events?afterEpoch=<n>` — Membership and device-revocation audit events.
 
+## Encrypted Media & Voice (`/api/v1/media`, `/api/v1/voice`, *Auth required*)
+- `POST /api/v1/media/upload-url` — Returns short-lived MinIO presigned PUT URL (`application/octet-stream` only; zero keys/filenames/plaintext MIME accepted). Idempotent/resumable via `clientUploadId`.
+- `POST /api/v1/media/complete` — Verifies uploaded object exists in MinIO, matches expected size, has `Content-Type: application/octet-stream`, and matches streaming SHA-256 digest before marking `ready`. Rejects and deletes mismatched/tampered objects.
+- `GET /api/v1/media/:id` — Returns opaque encrypted attachment metadata (verifies private conversation membership or active MLS group device).
+- `GET /api/v1/media/:id/download-url` — Returns short-lived presigned GET URL (`MINIO_PRESIGN_EXPIRY_SECONDS=120` default; contains zero decryption keys).
+- `DELETE /api/v1/media/:id` — Owner (or group owner/admin) deletes object from MinIO and marks record `deleted`.
+- `POST /api/v1/voice/upload-url` / `POST /api/v1/voice/complete` — Dedicated voice-note endpoints enforcing `category: "voice"` and voice size limits.
+
+> Decryption keys, nonce prefixes, original filenames, real MIME types, durations, and waveforms travel strictly **inside** the Signal 1:1 or MLS Group E2EE message as `EncryptedMediaDescriptor` (`narayan_media` envelope).
+
 ## Socket.IO Realtime Events
 Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <accessToken>`. All mutating events verify conversation/group membership, active device/session state, strict Zod schemas, and per-device sliding-window rate limits.
 

@@ -85,3 +85,9 @@ appDb.group_messages.createIndex({ groupId: 1, epoch: 1, seq: 1 });
 
 appDb.createCollection("group_events");
 appDb.group_events.createIndex({ groupId: 1, epoch: 1, createdAt: 1 });
+
+appDb.createCollection("attachments");
+appDb.attachments.createIndex({ storageKey: 1 }, { unique: true });
+appDb.attachments.createIndex({ ownerId: 1, clientUploadId: 1 }, { unique: true });
+appDb.attachments.createIndex({ conversationId: 1, status: 1 });
+appDb.attachments.createIndex({ groupId: 1, status: 1 });

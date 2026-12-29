@@ -29,6 +29,31 @@ export type ClientMessageType = (typeof CLIENT_MESSAGE_TYPES)[number];
 export const MLS_CIPHERSUITE_NAME = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519" as const;
 export const MLS_ENVELOPE_PROTOCOL_VERSION = 3 as const;
 
+export const MEDIA_CATEGORIES = ["image", "video", "document", "voice"] as const;
+export type MediaCategory = (typeof MEDIA_CATEGORIES)[number];
+
+export const ATTACHMENT_STATUSES = ["pending", "ready", "deleted"] as const;
+export type AttachmentStatus = (typeof ATTACHMENT_STATUSES)[number];
+
+export const MEDIA_SIZE_LIMITS_BYTES: Record<MediaCategory, number> = {
+  image: 25 * 1024 * 1024, // 25 MiB
+  video: 100 * 1024 * 1024, // 100 MiB
+  document: 50 * 1024 * 1024, // 50 MiB
+  voice: 15 * 1024 * 1024 // 15 MiB
+};
+
+export const MEDIA_ALLOWED_MIMES: Record<MediaCategory, readonly string[]> = {
+  image: ["image/jpeg", "image/png", "image/webp"],
+  video: ["video/mp4"],
+  document: [
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  ],
+  voice: ["audio/ogg", "audio/webm", "audio/mp4", "audio/wav"]
+};
+
+export const DEFAULT_MEDIA_CHUNK_SIZE = 256 * 1024; // 256 KiB plaintext slices
+
 export const GROUP_EVENT_TYPES = [
   "group_created",
   "member_added",

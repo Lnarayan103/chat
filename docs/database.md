@@ -46,5 +46,10 @@
 - `group_messages`: `mls_private_message` ciphertext only (`protocolVersion: 3`); unique `{ groupId, senderId, senderDeviceId, clientMessageId }` and `{ groupId, seq }`.
 - `group_events`: audit trail for `group_created`, `member_added`, `member_removed`, `device_added`, `device_removed`, `device_revoked`, `key_update`.
 
-## Planned Collections (Phases 08–10)
-- `attachments`, `calls`, `blockLists`
+### `attachments` (Phase 08)
+- `ownerId`, `ownerDeviceId`, `scope` (`private | group`), `conversationId` / `groupId`, `category` (`image | video | document | voice`), `clientUploadId` (unique per owner), `storageKey` (random UUID, unique), `encrypted: true`, `mimeType: "application/octet-stream"`, `size`, `ciphertextSha256`, `status` (`pending | ready | deleted`), `uploadExpiresAt`, `completedAt`, `deletedAt`.
+- **Never stores** decryption keys, nonce prefixes, original filenames, real MIME types, thumbnails, or voice durations.
+- Indexes: `{ storageKey: 1 }` unique, `{ ownerId: 1, clientUploadId: 1 }` unique, `{ conversationId: 1, status: 1 }`, `{ groupId: 1, status: 1 }`.
+
+## Planned Collections (Phases 09–10)
+- `calls`, `blockLists`

@@ -11,7 +11,7 @@ Self-hosted, end-to-end encrypted messaging platform targeting Web (React + Vite
   - `@narayan-chat/shared`: Constants, DTO types, strict Zod validation schemas.
   - `@narayan-chat/crypto`: Client-side E2EE interfaces (audited Signal Protocol + MLS integration scheduled for Phases 06–07).
   - `@narayan-chat/api-client`: Typed HTTP client shared by Web and Mobile.
-- **Infrastructure (`docker-compose.yml`)**: MongoDB, Redis, MinIO, Coturn (`calling` profile).
+- **Infrastructure (`docker-compose.yml`)**: MongoDB, Redis, S3-compatible object storage (RustFS, drop-in for archived MinIO), Coturn (`calling` profile).
 
 ## Build Phases
 
@@ -24,5 +24,6 @@ Self-hosted, end-to-end encrypted messaging platform targeting Web (React + Vite
 | 05 | Authenticated Socket.IO messaging, multi-device fanout, typing, receipts, reconnect sync, rate limits, optional Redis adapter | Done |
 | 06 | Signal Protocol PQXDH + Double Ratchet 1:1 E2EE (`@open-e2ee/signal-protocol-sdk`) & `/api/v1/keys/*` | Done |
 | 07 | Standards-based MLS (RFC 9420) encrypted group messaging (`ts-mls@2.0.1`) | Done |
-| 08–10 | Encrypted media (MinIO), voice notes, WebRTC calling | Planned |
+| 08 | Client-side chunked AES-256-GCM encrypted media & voice messages via S3 presigned URLs (RustFS / MinIO SDK) | Done |
+| 09–10 | WebRTC calling & advanced privacy/device management | Planned |
 | 11–12 | Web & Android clients, security audit & production deploy | Planned |

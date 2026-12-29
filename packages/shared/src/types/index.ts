@@ -325,3 +325,61 @@ export interface GroupDetailsDTO {
   devices: GroupDeviceDTO[];
   latestRatchetTree: string;
 }
+
+export interface AttachmentRecordDTO {
+  id: string;
+  ownerId: string;
+  scope: "private" | "group";
+  conversationId: string | null;
+  groupId: string | null;
+  category: "image" | "video" | "document" | "voice";
+  clientUploadId: string;
+  storageKey: string;
+  encrypted: true;
+  mimeType: "application/octet-stream";
+  size: number;
+  ciphertextSha256: string;
+  status: "pending" | "ready" | "deleted";
+  uploadExpiresAt: string;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface MediaUploadUrlResponse {
+  attachment: AttachmentRecordDTO;
+  uploadUrl: string;
+  expiresInSeconds: number;
+  method: "PUT";
+  requiredHeaders: {
+    "Content-Type": "application/octet-stream";
+  };
+  resumed: boolean;
+}
+
+export interface MediaDownloadUrlResponse {
+  attachment: AttachmentRecordDTO;
+  downloadUrl: string;
+  expiresInSeconds: number;
+}
+
+/**
+ * Sent strictly INSIDE an E2EE message (Signal 1:1 or MLS Group),
+ * NEVER stored in MongoDB attachment metadata or MinIO object metadata.
+ */
+export interface EncryptedMediaDescriptor {
+  version: 1;
+  attachmentId: string;
+  scope: "private" | "group";
+  targetId: string;
+  category: "image" | "video" | "document" | "voice";
+  key: string; // base64 32-byte AES-256-GCM key
+  noncePrefix: string; // base64 4-byte random nonce prefix
+  chunkSize: number;
+  chunkCount: number;
+  ciphertextSize: number;
+  ciphertextSha256: string;
+  mimeType: string;
+  fileName?: string;
+  durationMs?: number;
+  waveform?: number[];
+}

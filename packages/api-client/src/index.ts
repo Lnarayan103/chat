@@ -1,11 +1,13 @@
 import type {
   ApiErrorResponse,
+  AttachmentRecordDTO,
   AuthSessionResponse,
   ClaimMlsKeyPackageInput,
   ClaimPreKeysInput,
   ClaimedMlsKeyPackageDTO,
   ClaimedPreKeyBundleDTO,
   CommitMlsEpochInput,
+  CompleteMediaUploadInput,
   ConversationDTO,
   CreateMlsGroupInput,
   CreatePrivateConversationInput,
@@ -19,6 +21,8 @@ import type {
   GroupWelcomeDTO,
   LoginInput,
   LogoutInput,
+  MediaDownloadUrlResponse,
+  MediaUploadUrlResponse,
   MessageReceiptDTO,
   MessageReceiptInput,
   MessagesQueryInput,
@@ -29,6 +33,8 @@ import type {
   RefreshTokenInput,
   RegisterInput,
   RegisterKeysInput,
+  RequestMediaUploadUrlInput,
+  RequestVoiceUploadUrlInput,
   RotateSignedPreKeyInput,
   SendGroupMessageInput,
   SendGroupMessageResponse,
@@ -357,5 +363,53 @@ export class NarayanApiClient {
       `/groups/${encodeURIComponent(groupId)}/events?${qs.toString()}`,
       { method: "GET" }
     );
+  }
+
+  requestMediaUploadUrl(payload: RequestMediaUploadUrlInput) {
+    return this.request<MediaUploadUrlResponse>("/media/upload-url", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  completeMediaUpload(payload: CompleteMediaUploadInput) {
+    return this.request<{ attachment: AttachmentRecordDTO }>("/media/complete", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  getMedia(attachmentId: string) {
+    return this.request<{ attachment: AttachmentRecordDTO }>(
+      `/media/${encodeURIComponent(attachmentId)}`,
+      { method: "GET" }
+    );
+  }
+
+  getMediaDownloadUrl(attachmentId: string) {
+    return this.request<MediaDownloadUrlResponse>(
+      `/media/${encodeURIComponent(attachmentId)}/download-url`,
+      { method: "GET" }
+    );
+  }
+
+  deleteMedia(attachmentId: string) {
+    return this.request<void>(`/media/${encodeURIComponent(attachmentId)}`, {
+      method: "DELETE"
+    });
+  }
+
+  requestVoiceUploadUrl(payload: RequestVoiceUploadUrlInput) {
+    return this.request<MediaUploadUrlResponse>("/voice/upload-url", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  completeVoiceUpload(payload: CompleteMediaUploadInput) {
+    return this.request<{ attachment: AttachmentRecordDTO }>("/voice/complete", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
   }
 }
