@@ -27,6 +27,8 @@ Self-hosted, end-to-end encrypted messaging platform targeting Web (React + Vite
 | 08 | Client-side chunked AES-256-GCM encrypted media & voice messages via S3 presigned URLs (RustFS / MinIO SDK) | Done |
 | 09 | 1:1 WebRTC audio/video calling, Coturn TURN REST credentials, DTLS-SRTP Signal identity binding | Done |
 | 10 | Advanced privacy settings, blocking, reporting, linked devices, remote logout, export & deletion | Done |
-| 11A–11B | Web client foundation, auth, Socket.IO, 1:1 E2EE & MLS chat, privacy & linked devices | Active |
-| 11C–11F | Android Expo dev build, encrypted persistent stores, streaming media/calling, E2E acceptance | Planned |
+| 11A–11B | Web client foundation, auth, Socket.IO, 1:1 E2EE & MLS chat, privacy & linked devices | Done (in-memory keys; 11D persistence pending) |
+| 11C | Android foundation (`apps/mobile`, Expo SDK 58 dev build, SecureStore, nav, API & Socket.IO) | Done (no mock E2EE; 11D persistence pending) |
+| 11D | Real persistent E2EE stores (Android SQLCipher + Hermes WebCrypto; Web encrypted IndexedDB/OPFS) | Next |
+| 11E–11F | Streaming encrypted media, voice, WebRTC calling, physical browser↔Android tests | Planned |
 | 12 | Backup purge scheduler, atomic deletion queue, third-party crypto audit & production deploy | Planned |

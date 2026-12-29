@@ -53,8 +53,8 @@ Self-hosted, end-to-end encrypted messaging platform (Web + Android + Node.js/Ex
 ## Workspace Structure
 
 - `apps/server` — Express REST API (`/api/v1`), Socket.IO gateway, MongoDB models (Phases 01–10)
-- `apps/web` — React + Vite + TypeScript client (Phase 11A–11B active)
-- `apps/mobile` — React Native + Expo + TypeScript Android client (Phase 11C planned)
+- `apps/web` — React + Vite + TypeScript client (Phase 11A–11B done; persistent encrypted IndexedDB/OPFS in 11D)
+- `apps/mobile` — React Native + Expo SDK 58 Android foundation (`expo-dev-client`, `expo-secure-store`, React Navigation, Socket.IO; Phase 11C done, Phase 11D SQLCipher + Hermes WebCrypto next)
 - `packages/shared` — Constants, DTO types, strict Zod validation schemas
 - `packages/crypto` — Client-side Signal 1:1 E2EE, RFC 9420 MLS groups, chunked AES-256-GCM media/voice, WebRTC controller & DTLS identity binding
 - `packages/api-client` — Shared typed HTTP client
