@@ -211,3 +211,117 @@ export interface PreKeyStatusDTO {
 }
 
 export const SIGNAL_ENVELOPE_PROTOCOL_VERSION = 2;
+
+export interface GroupDTO {
+  id: string;
+  mlsGroupId: string;
+  name: string;
+  description: string;
+  avatar: string | null;
+  ciphersuite: string;
+  createdBy: string;
+  currentEpoch: number;
+  lastMessageSeq: number;
+  lastMessageAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GroupDeviceDTO {
+  groupId: string;
+  userId: string;
+  deviceId: string;
+  leafIndex: number;
+  status: "active" | "removed" | "revoked";
+  joinedAtEpoch: number;
+  removedInEpoch: number | null;
+  addedBy: string;
+  joinedAt: string;
+}
+
+export interface ClaimedMlsKeyPackageDTO {
+  id: string;
+  userId: string;
+  deviceId: string;
+  ciphersuite: string;
+  keyPackage: string;
+}
+
+export interface GroupEpochDTO {
+  groupId: string;
+  epoch: number;
+  action: "genesis" | "add" | "remove" | "update";
+  actorUserId: string;
+  actorDeviceId: string;
+  commitMessage: string | null;
+  ratchetTree: string;
+  targetUserId: string | null;
+  targetDeviceId: string | null;
+  targetLeafIndex: number | null;
+  createdAt: string;
+}
+
+export interface GroupWelcomeDTO {
+  groupId: string;
+  mlsGroupId: string;
+  epoch: number;
+  recipientUserId: string;
+  recipientDeviceId: string;
+  welcomeMessage: string;
+  ratchetTree: string;
+  senderUserId: string;
+  senderDeviceId: string;
+  createdAt: string;
+}
+
+export interface GroupMessageDTO {
+  id: string;
+  groupId: string;
+  epoch: number;
+  seq: number;
+  senderId: string;
+  senderDeviceId: string;
+  clientMessageId: string;
+  type: MessageType;
+  ciphertext: string;
+  protocolVersion: number;
+  createdAt: string;
+}
+
+export interface SendGroupMessageResponse {
+  message: GroupMessageDTO;
+  duplicate: boolean;
+}
+
+export interface PaginatedGroupMessagesResponse {
+  messages: GroupMessageDTO[];
+  nextCursor: number | null;
+  hasMore: boolean;
+  lastMessageSeq: number;
+  currentEpoch: number;
+}
+
+export interface GroupEventDTO {
+  id: string;
+  groupId: string;
+  epoch: number;
+  type: string;
+  actorUserId: string;
+  actorDeviceId: string | null;
+  targetUserId: string | null;
+  targetDeviceId: string | null;
+  createdAt: string;
+}
+
+export interface GroupDetailsDTO {
+  group: GroupDTO;
+  members: Array<{
+    userId: string;
+    role: GroupRole;
+    status: "active" | "removed";
+    joinedAtEpoch: number;
+    removedInEpoch: number | null;
+  }>;
+  devices: GroupDeviceDTO[];
+  latestRatchetTree: string;
+}

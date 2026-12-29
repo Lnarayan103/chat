@@ -1,17 +1,28 @@
 import type {
   ApiErrorResponse,
   AuthSessionResponse,
+  ClaimMlsKeyPackageInput,
   ClaimPreKeysInput,
+  ClaimedMlsKeyPackageDTO,
   ClaimedPreKeyBundleDTO,
+  CommitMlsEpochInput,
   ConversationDTO,
+  CreateMlsGroupInput,
   CreatePrivateConversationInput,
   DeviceDTO,
   DeviceKeySummaryDTO,
+  GroupDTO,
+  GroupDetailsDTO,
+  GroupEpochDTO,
+  GroupEventDTO,
+  GroupMessageDTO,
+  GroupWelcomeDTO,
   LoginInput,
   LogoutInput,
   MessageReceiptDTO,
   MessageReceiptInput,
   MessagesQueryInput,
+  PaginatedGroupMessagesResponse,
   PaginatedMessagesResponse,
   PreKeyStatusDTO,
   PublicUserDTO,
@@ -19,9 +30,12 @@ import type {
   RegisterInput,
   RegisterKeysInput,
   RotateSignedPreKeyInput,
+  SendGroupMessageInput,
+  SendGroupMessageResponse,
   SendMessageInput,
   SendMessageResponse,
   UpdateProfileInput,
+  UploadMlsKeyPackagesInput,
   UploadPreKeysInput
 } from "@narayan-chat/shared";
 
@@ -256,5 +270,92 @@ export class NarayanApiClient {
       method: "POST",
       body: JSON.stringify(payload)
     });
+  }
+
+  uploadMlsKeyPackages(payload: UploadMlsKeyPackagesInput) {
+    return this.request<{ available: number }>("/groups/key-packages", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  claimMlsKeyPackage(payload: ClaimMlsKeyPackageInput) {
+    return this.request<{ keyPackages: ClaimedMlsKeyPackageDTO[] }>("/groups/key-packages/claim", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  createGroup(payload: CreateMlsGroupInput) {
+    return this.request<{ group: GroupDTO }>("/groups", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  listGroups() {
+    return this.request<{ groups: GroupDTO[] }>("/groups", {
+      method: "GET"
+    });
+  }
+
+  getGroup(groupId: string) {
+    return this.request<GroupDetailsDTO>(`/groups/${encodeURIComponent(groupId)}`, {
+      method: "GET"
+    });
+  }
+
+  commitGroupEpoch(groupId: string, payload: CommitMlsEpochInput) {
+    return this.request<{ group: GroupDTO; epoch: GroupEpochDTO; event: GroupEventDTO }>(
+      `/groups/${encodeURIComponent(groupId)}/commits`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload)
+      }
+    );
+  }
+
+  getGroupEpochs(groupId: string, afterEpoch = -1) {
+    const qs = new URLSearchParams({ afterEpoch: String(afterEpoch) });
+    return this.request<{ epochs: GroupEpochDTO[]; currentEpoch: number }>(
+      `/groups/${encodeURIComponent(groupId)}/epochs?${qs.toString()}`,
+      { method: "GET" }
+    );
+  }
+
+  listGroupWelcomes() {
+    return this.request<{ welcomes: GroupWelcomeDTO[] }>("/groups/welcomes", {
+      method: "GET"
+    });
+  }
+
+  sendGroupMessage(groupId: string, payload: SendGroupMessageInput) {
+    return this.request<SendGroupMessageResponse>(
+      `/groups/${encodeURIComponent(groupId)}/messages`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload)
+      }
+    );
+  }
+
+  listGroupMessages(groupId: string, query: Partial<MessagesQueryInput> = {}) {
+    const qs = new URLSearchParams();
+    if (query.cursor !== undefined) qs.set("cursor", String(query.cursor));
+    if (query.afterSeq !== undefined) qs.set("afterSeq", String(query.afterSeq));
+    if (query.limit !== undefined) qs.set("limit", String(query.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<PaginatedGroupMessagesResponse>(
+      `/groups/${encodeURIComponent(groupId)}/messages${suffix}`,
+      { method: "GET" }
+    );
+  }
+
+  listGroupEvents(groupId: string, afterEpoch = -1) {
+    const qs = new URLSearchParams({ afterEpoch: String(afterEpoch) });
+    return this.request<{ events: GroupEventDTO[] }>(
+      `/groups/${encodeURIComponent(groupId)}/events?${qs.toString()}`,
+      { method: "GET" }
+    );
   }
 }

@@ -36,14 +36,32 @@
 
 > **Protocol Versions:** `protocolVersion: 2` carries Signal Protocol PQXDH + Double Ratchet + ML-KEM-1024 Braid base64 ciphertexts; `protocolVersion: 1` remains accepted for Phase 04–05 backward compatibility.
 
+## MLS Encrypted Groups (`/api/v1/groups`, *Auth required*)
+- `POST /api/v1/groups/key-packages` — Upload single-use public RFC 9420 `mls_key_package` messages for the authenticated active device.
+- `POST /api/v1/groups/key-packages/claim` — Atomically claim one unused `KeyPackage` per target active device (`findOneAndUpdate`).
+- `GET /api/v1/groups/welcomes` — Fetch pending `mls_welcome` messages for the authenticated device.
+- `POST /api/v1/groups` — Create a new MLS group at epoch `0` with initial public `ratchetTree`.
+- `GET /api/v1/groups` / `GET /api/v1/groups/:id` — List active groups and inspect membership, device leaves, and latest public ratchet tree.
+- `POST /api/v1/groups/:id/commits` — Atomically advance group epoch (`expectedEpoch` CAS; `409 EPOCH_CONFLICT` on concurrent collision). Only `owner`/`admin` may commit `add`/`remove`.
+- `GET /api/v1/groups/:id/epochs?afterEpoch=<n>` — Sync missed public commits scoped to `[joinedAtEpoch, removedInEpoch)`.
+- `POST /api/v1/groups/:id/messages` — Store RFC 9420 `mls_private_message` ciphertext (`protocolVersion: 3`, exact epoch check, strict plaintext rejection, idempotent per `clientMessageId`).
+- `GET /api/v1/groups/:id/messages?limit=30&cursor=<seq>&afterSeq=<seq>` — Paginate/recover encrypted group messages scoped to `[joinedAtEpoch, removedInEpoch)`.
+- `GET /api/v1/groups/:id/events?afterEpoch=<n>` — Membership and device-revocation audit events.
+
 ## Socket.IO Realtime Events
-Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <accessToken>`. All mutating events verify conversation membership, active device/session state, strict Zod schemas, and per-device sliding-window rate limits.
+Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <accessToken>`. All mutating events verify conversation/group membership, active device/session state, strict Zod schemas, and per-device sliding-window rate limits.
 
 | Event | Direction | Purpose |
 | --- | --- | --- |
-| `message:send` | Client → Server (ack) | Send opaque encrypted envelope (idempotent) |
+| `message:send` | Client → Server (ack) | Send opaque/Signal 1:1 encrypted envelope (idempotent) |
 | `message:new` | Server → Client | Multi-device fanout to all participant devices |
 | `message:delivered` | Client ↔ Server (ack) | Record/broadcast idempotent delivery receipt |
 | `message:read` | Client ↔ Server (ack) | Record/broadcast idempotent read receipt |
 | `typing:start` / `typing:stop` | Client ↔ Server (ack) | Conversation-scoped typing indicator |
-| `sync:missed` | Client → Server (ack) | Fetch messages with `seq > afterSeq` after reconnect |
+| `sync:missed` | Client → Server (ack) | Fetch 1:1 messages with `seq > afterSeq` after reconnect |
+| `group:message:send` | Client → Server (ack) | Send MLS `PrivateMessage` (idempotent, active device + exact epoch) |
+| `group:message:new` | Server → Client | Device-scoped fanout to active group member devices only |
+| `group:commit:new` | Server → Client | Broadcast new epoch commit to active remaining devices |
+| `group:welcome:new` | Server → Client | Deliver `mls_welcome` strictly to joining device |
+| `group:event:new` | Server → Client | Notify admins/members of membership or `device_revoked` events |
+| `group:sync` | Client → Server (ack) | Recover missed epochs + group messages after reconnect |

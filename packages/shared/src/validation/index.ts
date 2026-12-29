@@ -198,6 +198,101 @@ export const rotateSignedPreKeySchema = z
     { message: "Provide ecSignedPreKey and/or kemLastResortPreKey to rotate" }
   );
 
+export const base64WireSchema = z
+  .string()
+  .trim()
+  .min(16, "Wire payload is too short")
+  .max(262_144, "Wire payload exceeds maximum size")
+  .regex(/^[A-Za-z0-9+/=]+$/, "Wire payload must be standard base64");
+
+export const uploadMlsKeyPackagesSchema = z
+  .object({
+    ciphersuite: z.string().trim().min(1).max(120).default("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519"),
+    keyPackages: z.array(base64WireSchema).min(1).max(50)
+  })
+  .strict();
+
+export const claimMlsKeyPackageSchema = z
+  .object({
+    userId: z.string().trim().min(1).max(64),
+    deviceId: z.string().trim().min(1).max(128).optional()
+  })
+  .strict();
+
+export const createMlsGroupSchema = z
+  .object({
+    name: z.string().trim().min(1, "Group name is required").max(80),
+    description: z.string().trim().max(300).default(""),
+    mlsGroupId: z
+      .string()
+      .trim()
+      .min(8, "mlsGroupId must be at least 8 characters")
+      .max(128)
+      .regex(/^[A-Za-z0-9+/=._:-]+$/, "mlsGroupId contains invalid characters"),
+    ciphersuite: z.string().trim().min(1).max(120).default("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519"),
+    initialRatchetTree: base64WireSchema
+  })
+  .strict();
+
+export const commitMlsEpochSchema = z
+  .object({
+    expectedEpoch: z.number().int().min(0),
+    action: z.enum(["add", "remove", "update"]),
+    commitMessage: base64WireSchema,
+    ratchetTree: base64WireSchema,
+    targetUserId: z.string().trim().min(1).max(64).optional(),
+    targetDeviceId: z.string().trim().min(1).max(128).optional(),
+    targetLeafIndex: z.number().int().min(0).optional(),
+    newMemberRole: z.enum(["admin", "member"]).optional(),
+    welcomeTargets: z
+      .array(
+        z
+          .object({
+            userId: z.string().trim().min(1).max(64),
+            deviceId: z.string().trim().min(1).max(128),
+            leafIndex: z.number().int().min(0),
+            welcomeMessage: base64WireSchema
+          })
+          .strict()
+      )
+      .max(20)
+      .optional()
+  })
+  .strict();
+
+export const sendGroupMessageSchema = z
+  .object({
+    clientMessageId: z
+      .string()
+      .trim()
+      .min(8, "clientMessageId must be at least 8 characters")
+      .max(128)
+      .regex(/^[a-zA-Z0-9._:-]+$/, "clientMessageId contains invalid characters"),
+    epoch: z.number().int().min(0),
+    type: z.enum(["text", "image", "video", "audio", "file"]).default("text"),
+    ciphertext: base64WireSchema
+  })
+  .strict();
+
+export const groupEpochQuerySchema = z.object({
+  afterEpoch: z.coerce.number().int().min(-1).default(-1)
+});
+
+export const groupSyncSocketSchema = z
+  .object({
+    groupId: z.string().trim().min(1).max(64),
+    afterEpoch: z.number().int().min(-1).default(-1),
+    afterSeq: z.number().int().min(0).default(0),
+    limit: z.number().int().min(1).max(100).default(50)
+  })
+  .strict();
+
+export const groupSocketMessageSchema = sendGroupMessageSchema
+  .extend({
+    groupId: z.string().trim().min(1).max(64)
+  })
+  .strict();
+
 export type DeviceInput = z.infer<typeof deviceInputSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -215,3 +310,11 @@ export type RegisterKeysInput = z.infer<typeof registerKeysSchema>;
 export type UploadPreKeysInput = z.infer<typeof uploadPreKeysSchema>;
 export type ClaimPreKeysInput = z.infer<typeof claimPreKeysSchema>;
 export type RotateSignedPreKeyInput = z.infer<typeof rotateSignedPreKeySchema>;
+export type UploadMlsKeyPackagesInput = z.infer<typeof uploadMlsKeyPackagesSchema>;
+export type ClaimMlsKeyPackageInput = z.infer<typeof claimMlsKeyPackageSchema>;
+export type CreateMlsGroupInput = z.infer<typeof createMlsGroupSchema>;
+export type CommitMlsEpochInput = z.infer<typeof commitMlsEpochSchema>;
+export type SendGroupMessageInput = z.infer<typeof sendGroupMessageSchema>;
+export type GroupEpochQueryInput = z.infer<typeof groupEpochQuerySchema>;
+export type GroupSyncSocketInput = z.infer<typeof groupSyncSocketSchema>;
+export type GroupSocketMessageInput = z.infer<typeof groupSocketMessageSchema>;

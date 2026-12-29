@@ -51,3 +51,37 @@ appDb.identityKeys.createIndex({ userId: 1, revoked: 1 });
 appDb.createCollection("preKeys");
 appDb.preKeys.createIndex({ userId: 1, deviceId: 1, kind: 1, keyId: 1 }, { unique: true });
 appDb.preKeys.createIndex({ userId: 1, deviceId: 1, kind: 1, consumed: 1, keyId: 1 });
+
+appDb.createCollection("groups");
+appDb.groups.createIndex({ mlsGroupId: 1 }, { unique: true });
+appDb.groups.createIndex({ createdBy: 1 });
+
+appDb.createCollection("group_members");
+appDb.group_members.createIndex({ groupId: 1, userId: 1 }, { unique: true });
+appDb.group_members.createIndex({ userId: 1, status: 1 });
+
+appDb.createCollection("group_devices");
+appDb.group_devices.createIndex({ groupId: 1, userId: 1, deviceId: 1 }, { unique: true });
+appDb.group_devices.createIndex({ groupId: 1, status: 1 });
+appDb.group_devices.createIndex({ userId: 1, deviceId: 1, status: 1 });
+
+appDb.createCollection("group_key_packages");
+appDb.group_key_packages.createIndex({ userId: 1, deviceId: 1, consumed: 1, createdAt: 1 });
+
+appDb.createCollection("group_epochs");
+appDb.group_epochs.createIndex({ groupId: 1, epoch: 1 }, { unique: true });
+
+appDb.createCollection("group_welcomes");
+appDb.group_welcomes.createIndex({ recipientUserId: 1, recipientDeviceId: 1, createdAt: 1 });
+appDb.group_welcomes.createIndex({ groupId: 1, epoch: 1 });
+
+appDb.createCollection("group_messages");
+appDb.group_messages.createIndex(
+  { groupId: 1, senderId: 1, senderDeviceId: 1, clientMessageId: 1 },
+  { unique: true }
+);
+appDb.group_messages.createIndex({ groupId: 1, seq: -1 }, { unique: true });
+appDb.group_messages.createIndex({ groupId: 1, epoch: 1, seq: 1 });
+
+appDb.createCollection("group_events");
+appDb.group_events.createIndex({ groupId: 1, epoch: 1, createdAt: 1 });

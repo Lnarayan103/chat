@@ -10,6 +10,7 @@ import { usersRouter } from "./modules/users/users.routes.js";
 import { conversationsRouter } from "./modules/conversations/conversations.routes.js";
 import { messagesRouter } from "./modules/messages/messages.routes.js";
 import { keysRouter } from "./modules/keys/keys.routes.js";
+import { groupsRouter } from "./modules/groups/groups.routes.js";
 
 export function createApp(): Express {
   const app = express();
@@ -51,6 +52,7 @@ export function createApp(): Express {
   app.use(`${API_PREFIX}/conversations`, conversationsRouter);
   app.use(`${API_PREFIX}/messages`, messagesRouter);
   app.use(`${API_PREFIX}/keys`, keysRouter);
+  app.use(`${API_PREFIX}/groups`, groupsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

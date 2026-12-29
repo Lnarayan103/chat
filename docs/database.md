@@ -36,5 +36,15 @@
 - `userId`, `deviceDocId`, `deviceId`, `kind` (`ec | kem`), `keyId`, `publicKey`, `signature` (for `kem`), `consumed`, `consumedAt`, `consumedByUserId`, `consumedByDeviceId`.
 - Indexes: `{ userId: 1, deviceId: 1, kind: 1, keyId: 1 }` unique, `{ userId: 1, deviceId: 1, kind: 1, consumed: 1, keyId: 1 }` (atomic claim).
 
-## Planned Collections (Phases 07–10)
+### MLS Group Collections (Phase 07)
+- `groups`: `mlsGroupId` (unique), `name`, `description`, `ciphersuite`, `createdBy`, `currentEpoch`, `lastMessageSeq`, `lastMessageAt`.
+- `group_members`: `{ groupId, userId }` (unique), `role`, `status` (`active | removed`), `joinedAtEpoch`, `removedInEpoch`.
+- `group_devices`: `{ groupId, userId, deviceId }` (unique), `leafIndex`, `status` (`active | removed | revoked`), `joinedAtEpoch`, `removedInEpoch`.
+- `group_key_packages`: single-use public `mls_key_package` entries; indexed `{ userId, deviceId, consumed, createdAt }`.
+- `group_epochs`: `{ groupId, epoch }` (unique), `action` (`genesis | add | remove | update`), `commitMessage`, public `ratchetTree`.
+- `group_welcomes`: Welcome delivery mailbox per `(recipientUserId, recipientDeviceId)`.
+- `group_messages`: `mls_private_message` ciphertext only (`protocolVersion: 3`); unique `{ groupId, senderId, senderDeviceId, clientMessageId }` and `{ groupId, seq }`.
+- `group_events`: audit trail for `group_created`, `member_added`, `member_removed`, `device_added`, `device_removed`, `device_revoked`, `key_update`.
+
+## Planned Collections (Phases 08–10)
 - `attachments`, `calls`, `blockLists`

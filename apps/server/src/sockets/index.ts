@@ -2,13 +2,21 @@ import type { Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import {
   SOCKET_EVENTS,
+  groupSocketMessageSchema,
+  groupSyncSocketSchema,
   sendMessageSchema,
   socketReceiptSchema,
   syncMissedSchema,
   typingEventSchema,
   type EncryptedMessageDTO,
+  type GroupEpochDTO,
+  type GroupEventDTO,
+  type GroupMessageDTO,
+  type GroupWelcomeDTO,
   type MessageReceiptDTO,
+  type PaginatedGroupMessagesResponse,
   type PaginatedMessagesResponse,
+  type SendGroupMessageResponse,
   type SendMessageResponse,
   type SocketAck,
   type TypingEventPayload
@@ -26,6 +34,12 @@ import {
   recordMessageReceipt,
   sendEncryptedMessage
 } from "../modules/messages/messages.service.js";
+import {
+  listGroupEpochs,
+  listGroupMessages,
+  sendGroupMessage,
+  type DeviceTarget
+} from "../modules/groups/groups.service.js";
 import { attachRedisAdapter, type RedisAdapterHandle } from "./redisAdapter.js";
 
 export interface SocketAuthData {
@@ -368,6 +382,98 @@ export async function initSocketServer(
       }
     });
 
+    socket.on(SOCKET_EVENTS.GROUP_MESSAGE_SEND, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!messageLimiter.allow(rateKey)) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "RATE_LIMITED", message: "Too many messages sent, please slow down" }
+          });
+          return;
+        }
+
+        await assertDeviceAndSessionActive(auth);
+
+        const parsed = groupSocketMessageSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Invalid encrypted group message envelope",
+              details: parsed.error.flatten().fieldErrors
+            }
+          });
+          return;
+        }
+
+        const { groupId, ...msgInput } = parsed.data;
+        const result = await sendGroupMessage(groupId, auth.userId, auth.deviceId, msgInput);
+
+        if (!result.duplicate) {
+          emitGroupMessage(result.activeTargets, result.message);
+        }
+
+        replyAck<SendGroupMessageResponse>(ack, {
+          ok: true,
+          data: {
+            message: result.message,
+            duplicate: result.duplicate
+          }
+        });
+      } catch (err) {
+        if (err instanceof AppError && err.code === "DEVICE_REVOKED") {
+          socket.disconnect(true);
+        }
+        replyAck(ack, toAckError(err));
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.GROUP_SYNC, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        await assertDeviceAndSessionActive(auth);
+
+        const parsed = groupSyncSocketSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Invalid group sync payload",
+              details: parsed.error.flatten().fieldErrors
+            }
+          });
+          return;
+        }
+
+        const [epochSync, msgSync] = await Promise.all([
+          listGroupEpochs(parsed.data.groupId, auth.userId, auth.deviceId, parsed.data.afterEpoch),
+          listGroupMessages(parsed.data.groupId, auth.userId, auth.deviceId, {
+            afterSeq: parsed.data.afterSeq,
+            limit: parsed.data.limit
+          })
+        ]);
+
+        replyAck<{
+          epochs: GroupEpochDTO[];
+          currentEpoch: number;
+          messages: PaginatedGroupMessagesResponse;
+        }>(ack, {
+          ok: true,
+          data: {
+            epochs: epochSync.epochs,
+            currentEpoch: epochSync.currentEpoch,
+            messages: msgSync
+          }
+        });
+      } catch (err) {
+        if (err instanceof AppError && err.code === "DEVICE_REVOKED") {
+          socket.disconnect(true);
+        }
+        replyAck(ack, toAckError(err));
+      }
+    });
+
     socket.on("disconnect", () => {
       // Presence broadcasting via Redis will be expanded in later phases.
     });
@@ -397,6 +503,39 @@ export function emitReceiptUpdate(senderId: string, receipt: MessageReceiptDTO):
   for (const userId of targets) {
     ioInstance.to(`user:${userId}`).emit(eventName, receipt);
   }
+}
+
+function emitToDevices(targets: DeviceTarget[], event: string, payload: unknown): void {
+  if (!ioInstance) {
+    return;
+  }
+  const seen = new Set<string>();
+  for (const target of targets) {
+    const room = `device:${target.userId}:${target.deviceId}`;
+    if (seen.has(room)) continue;
+    seen.add(room);
+    ioInstance.to(room).emit(event, payload);
+  }
+}
+
+export function emitGroupMessage(targets: DeviceTarget[], message: GroupMessageDTO): void {
+  emitToDevices(targets, SOCKET_EVENTS.GROUP_MESSAGE_NEW, message);
+}
+
+export function emitGroupCommit(targets: DeviceTarget[], epoch: GroupEpochDTO): void {
+  emitToDevices(targets, SOCKET_EVENTS.GROUP_COMMIT_NEW, epoch);
+}
+
+export function emitGroupWelcome(welcome: GroupWelcomeDTO): void {
+  emitToDevices(
+    [{ userId: welcome.recipientUserId, deviceId: welcome.recipientDeviceId }],
+    SOCKET_EVENTS.GROUP_WELCOME_NEW,
+    welcome
+  );
+}
+
+export function emitGroupEvent(targets: DeviceTarget[], event: GroupEventDTO): void {
+  emitToDevices(targets, SOCKET_EVENTS.GROUP_EVENT_NEW, event);
 }
 
 export function disconnectDeviceSockets(userId: string, deviceId: string): void {

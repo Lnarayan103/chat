@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@narayan-chat/shared": "workspace:*",
-    "@open-e2ee/signal-protocol-sdk": "^15.3.1"
+    "@open-e2ee/signal-protocol-sdk": "^15.3.1",
+    "ts-mls": "2.0.1"
   }
 }
