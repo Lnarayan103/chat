@@ -6,11 +6,14 @@
 - **Rotation & reuse detection**: Refresh tokens rotate atomically; replaying a previously rotated token revokes the entire session family.
 - **Device revocation**: Revoking a device sets `revoked = true`, invalidates its sessions, and disconnects active Socket.IO connections immediately. Active device/session state is also re-checked on mutating Socket.IO events (`message:send`, `message:delivered`, `message:read`, `sync:missed`).
 - **Membership & plaintext guard**: All conversation/message REST routes and Socket.IO events enforce membership via `conversationMembers`. Strict Zod schemas (`.strict()`) reject unexpected plaintext fields (`text`, `body`, `content`, `plaintext`); MongoDB stores only opaque `ciphertext`.
-- **Rate limiting & headers**: `express-rate-limit` on `/auth`, `/conversations`, and `/messages`; per-device sliding-window limiters on Socket.IO events; `helmet()`; disabled `x-powered-by`; strict CORS origin allowlist; `1mb` JSON payload limit.
+- **1:1 E2EE (Phase 06)**: Pure TypeScript Signal Protocol PQXDH (X25519 + Ed25519 + ML-KEM-1024) + Double Ratchet + ML-KEM Braid via `@open-e2ee/signal-protocol-sdk` (MIT OR Apache-2.0) in `@narayan-chat/crypto`. Server verifies Ed25519 signatures on uploaded prekeys, atomically claims single-use OTPs (`findOneAndUpdate`), refuses silent identity overwrites, rejects `privateKey` fields, and blocks revoked devices from key distribution. Clients pin remote identities (TOFU) and fail closed with `IdentityChangedError` on change until safety-number verification.
+- **Rate limiting & headers**: `express-rate-limit` on `/auth`, `/conversations`, `/messages`, and `/keys`; per-device sliding-window limiters on Socket.IO events; `helmet()`; disabled `x-powered-by`; strict CORS origin allowlist; `1mb` JSON payload limit.
 - **Network isolation**: `docker-compose.yml` binds MongoDB, Redis, and MinIO to `127.0.0.1` for local development.
 
 ## Important Current Limitations (Not Production-Ready Yet)
-- **Not yet E2EE**: Phase 04–05 handles opaque client-supplied `ciphertext` envelopes only. Audited Signal Protocol (1:1, Phase 06) and MLS/group key protocol (Phase 07) are **not** yet integrated.
+- **Independent cryptographic audit pending**: `@open-e2ee/signal-protocol-sdk` builds on audited `@noble/*` primitives and continuous adversarial AI review, but has **not** had an independent third-party human cryptographic firm audit. See [crypto-evaluation.md](crypto-evaluation.md).
+- **Encrypted local client stores pending UI phase**: Phase 11 Android (`expo-sqlite` + SQLCipher + `expo-secure-store`) and Web (`webSqliteStore` OPFS / IndexedDB) must wire persistent encrypted stores; `InMemorySignalProtocolStore` is for tests/dev only.
+- **Group E2EE pending**: Encrypted group messaging (MLS) is scheduled for Phase 07.
 - **In-memory Socket.IO rate limits**: The per-socket sliding window limiter is node-local; multi-node production deployments should back rate limiting with Redis alongside `SOCKET_REDIS_ENABLED=true`.
 - **Cross-node revocation latency**: `disconnectDeviceSockets` disconnects sockets on the local Socket.IO server/adapter; Redis adapter pub/sub should be enabled when scaling beyond one server instance.
-- **Metadata visibility**: Even after E2EE is implemented, the server observes routing metadata (IPs, user/device IDs, timestamps, ciphertext sizes).
+- **Metadata visibility**: Even with E2EE enabled, the server observes routing metadata (IPs, user/device IDs, timestamps, ciphertext sizes).

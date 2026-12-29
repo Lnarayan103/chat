@@ -41,3 +41,13 @@ appDb.messageReceipts.createIndex(
   { unique: true }
 );
 appDb.messageReceipts.createIndex({ conversationId: 1, recipientUserId: 1, status: 1 });
+
+appDb.createCollection("identityKeys");
+appDb.identityKeys.createIndex({ userId: 1, deviceDocId: 1 }, { unique: true });
+appDb.identityKeys.createIndex({ userId: 1, deviceId: 1 }, { unique: true });
+appDb.identityKeys.createIndex({ userId: 1, signalDeviceId: 1 }, { unique: true });
+appDb.identityKeys.createIndex({ userId: 1, revoked: 1 });
+
+appDb.createCollection("preKeys");
+appDb.preKeys.createIndex({ userId: 1, deviceId: 1, kind: 1, keyId: 1 }, { unique: true });
+appDb.preKeys.createIndex({ userId: 1, deviceId: 1, kind: 1, consumed: 1, keyId: 1 });

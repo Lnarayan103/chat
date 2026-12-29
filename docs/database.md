@@ -28,6 +28,13 @@
 - `messageId`, `conversationId`, `recipientUserId`, `recipientDeviceId`, `status` (`delivered | read`), `deliveredAt`, `readAt`.
 - Indexes: `{ messageId: 1, recipientUserId: 1, recipientDeviceId: 1 }` unique, `{ conversationId: 1, recipientUserId: 1, status: 1 }`.
 
-## Planned Collections (Phases 06–10)
-- `identityKeys`, `preKeys` (public E2EE key bundles)
+### `identityKeys`
+- `userId`, `deviceDocId`, `deviceId`, `signalDeviceId` (unique per user), `registrationId`, `identity` (`version: 1`, `x25519PublicKey`, `ed25519PublicKey`), `identityCommitment`, `ecSignedPreKey`, `previousEcSignedPreKeys[]`, `kemLastResortPreKey`, `previousKemLastResortPreKeys[]`, `revoked`, `rotatedAt`.
+- Indexes: `{ userId: 1, deviceDocId: 1 }` unique, `{ userId: 1, deviceId: 1 }` unique, `{ userId: 1, signalDeviceId: 1 }` unique, `{ userId: 1, revoked: 1 }`.
+
+### `preKeys`
+- `userId`, `deviceDocId`, `deviceId`, `kind` (`ec | kem`), `keyId`, `publicKey`, `signature` (for `kem`), `consumed`, `consumedAt`, `consumedByUserId`, `consumedByDeviceId`.
+- Indexes: `{ userId: 1, deviceId: 1, kind: 1, keyId: 1 }` unique, `{ userId: 1, deviceId: 1, kind: 1, consumed: 1, keyId: 1 }` (atomic claim).
+
+## Planned Collections (Phases 07–10)
 - `attachments`, `calls`, `blockLists`

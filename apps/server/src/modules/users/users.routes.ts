@@ -7,6 +7,7 @@ import { AppError } from "../../utils/errors.js";
 import { disconnectDeviceSockets } from "../../sockets/index.js";
 import { SessionModel } from "../auth/session.model.js";
 import { DeviceModel, toDeviceDTO } from "../devices/device.model.js";
+import { revokeDeviceKeys } from "../keys/keys.service.js";
 import { UserModel, toPublicUserDTO } from "./user.model.js";
 
 export const usersRouter: Router = Router();
@@ -96,10 +97,13 @@ usersRouter.delete("/me/devices/:id", async (req, res, next) => {
       await device.save();
     }
 
-    await SessionModel.updateMany(
-      { userId: req.auth.userId, deviceDocId: device._id, revokedAt: null },
-      { $set: { revokedAt: new Date() } }
-    );
+    await Promise.all([
+      SessionModel.updateMany(
+        { userId: req.auth.userId, deviceDocId: device._id, revokedAt: null },
+        { $set: { revokedAt: new Date() } }
+      ),
+      revokeDeviceKeys(req.auth.userId, device._id.toString(), device.deviceId)
+    ]);
 
     disconnectDeviceSockets(req.auth.userId, device.deviceId);
     res.status(204).send();

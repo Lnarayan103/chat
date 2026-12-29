@@ -119,6 +119,85 @@ export const messagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30)
 });
 
+export const base64KeySchema = z
+  .string()
+  .trim()
+  .min(16, "Key value is too short")
+  .max(4096, "Key value exceeds maximum length")
+  .regex(/^[A-Za-z0-9+/=]+$/, "Key must be valid standard base64");
+
+export const compositeIdentityPublicSchema = z
+  .object({
+    version: z.literal(1),
+    x25519PublicKey: base64KeySchema,
+    ed25519PublicKey: base64KeySchema
+  })
+  .strict();
+
+export const signedEcPreKeyPublicSchema = z
+  .object({
+    keyId: z.number().int().positive().max(2_147_483_647),
+    publicKey: base64KeySchema,
+    signature: base64KeySchema
+  })
+  .strict();
+
+export const oneTimeEcPreKeyPublicSchema = z
+  .object({
+    keyId: z.number().int().positive().max(2_147_483_647),
+    publicKey: base64KeySchema
+  })
+  .strict();
+
+export const signedKemPreKeyPublicSchema = z
+  .object({
+    keyId: z.number().int().positive().max(2_147_483_647),
+    publicKey: base64KeySchema,
+    signature: base64KeySchema
+  })
+  .strict();
+
+export const registerKeysSchema = z
+  .object({
+    signalDeviceId: z.number().int().min(1).max(100),
+    registrationId: z.number().int().min(1).max(16383),
+    identity: compositeIdentityPublicSchema,
+    ecSignedPreKey: signedEcPreKeyPublicSchema,
+    kemLastResortPreKey: signedKemPreKeyPublicSchema,
+    ecOneTimePreKeys: z.array(oneTimeEcPreKeyPublicSchema).max(200).default([]),
+    kemOneTimePreKeys: z.array(signedKemPreKeyPublicSchema).max(200).default([])
+  })
+  .strict();
+
+export const uploadPreKeysSchema = z
+  .object({
+    ecOneTimePreKeys: z.array(oneTimeEcPreKeyPublicSchema).max(200).default([]),
+    kemOneTimePreKeys: z.array(signedKemPreKeyPublicSchema).max(200).default([])
+  })
+  .strict()
+  .refine(
+    (data) => data.ecOneTimePreKeys.length > 0 || data.kemOneTimePreKeys.length > 0,
+    { message: "At least one EC or KEM one-time prekey is required" }
+  );
+
+export const claimPreKeysSchema = z
+  .object({
+    userId: z.string().trim().min(1).max(64),
+    deviceId: z.string().trim().min(1).max(128).optional()
+  })
+  .strict();
+
+export const rotateSignedPreKeySchema = z
+  .object({
+    ecSignedPreKey: signedEcPreKeyPublicSchema.optional(),
+    kemLastResortPreKey: signedKemPreKeyPublicSchema.optional()
+  })
+  .strict()
+  .refine(
+    (data) => data.ecSignedPreKey !== undefined || data.kemLastResortPreKey !== undefined,
+    { message: "Provide ecSignedPreKey and/or kemLastResortPreKey to rotate" }
+  );
+
 export type DeviceInput = z.infer<typeof deviceInputSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -132,3 +211,7 @@ export type SocketReceiptInput = z.infer<typeof socketReceiptSchema>;
 export type TypingEventInput = z.infer<typeof typingEventSchema>;
 export type SyncMissedInput = z.infer<typeof syncMissedSchema>;
 export type MessagesQueryInput = z.infer<typeof messagesQuerySchema>;
+export type RegisterKeysInput = z.infer<typeof registerKeysSchema>;
+export type UploadPreKeysInput = z.infer<typeof uploadPreKeysSchema>;
+export type ClaimPreKeysInput = z.infer<typeof claimPreKeysSchema>;
+export type RotateSignedPreKeyInput = z.infer<typeof rotateSignedPreKeySchema>;

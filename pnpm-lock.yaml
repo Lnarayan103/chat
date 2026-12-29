@@ -12,6 +12,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@narayan-chat/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@narayan-chat/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -87,6 +90,13 @@ importers:
         version: 5.9.3
 
   packages/crypto:
+    dependencies:
+      '@narayan-chat/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@open-e2ee/signal-protocol-sdk':
+        specifier: ^15.3.1
+        version: 15.3.1
     devDependencies:
       typescript:
         specifier: ^5.8.2
@@ -266,6 +276,79 @@ packages:
   '@mongodb-js/saslprep@1.6.7':
     resolution: {integrity: sha512-yImKTTk4NWb4y8fUMg7tIQ6IZ3my4IFv3WatQzvW6wniBrMcD5kyfPzM8xo00aZsFYLFPTb3vLrTVKJEGf9B3w==}
 
+  '@noble/ciphers@2.4.0':
+    resolution: {integrity: sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/ciphers@2.5.0':
+    resolution: {integrity: sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/curves@2.4.0':
+    resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/curves@2.5.2':
+    resolution: {integrity: sha512-3bU/EFdhd0MOqZOtnbY3LleUMT4ZFoGJxSWo8vZkmDnsxcQ3iUPHJ0F9PV6nQHo3RAaAG9VGy/OJYQUCk93meQ==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/hashes@2.4.0':
+    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/hashes@2.5.1':
+    resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/post-quantum@0.7.1':
+    resolution: {integrity: sha512-+P9981IiAnVh+rmcubozzVwrEy3XsN/tMhTnvsjV9VDaYpOnNCqWqKo2FLWxbu92YHfjGIlE5XnW175UK+ln+Q==}
+    engines: {node: '>= 20.19.0'}
+
+  '@open-e2ee/signal-protocol-sdk@15.3.1':
+    resolution: {integrity: sha512-T0SUzEdEkYeviP5wAeZkLv9tMJ+tQImofeAKUJv4delFU5Owq5JGEwwJybYKWp4tDAYO7GdOc1CUDxwoaXpGOw==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      '@op-engineering/op-sqlite': '>=18.2.5'
+      better-sqlite3-multiple-ciphers: '>=13.0.3'
+      convex: '>=1.42.1'
+      expo: '>=55.0.27'
+      expo-constants: '>=55.0.7'
+      expo-device: '>=55.0.15'
+      expo-secure-store: '>=55.0.15'
+      expo-sqlite: '>=55.0.17'
+      idb: '>=8.0.3'
+      react: '>=19.0.0'
+      react-native: '>=0.83.6'
+      react-native-device-info: '>=15.0.1'
+      react-native-keychain: '>=10.0.0'
+    peerDependenciesMeta:
+      '@op-engineering/op-sqlite':
+        optional: true
+      better-sqlite3-multiple-ciphers:
+        optional: true
+      convex:
+        optional: true
+      expo:
+        optional: true
+      expo-constants:
+        optional: true
+      expo-device:
+        optional: true
+      expo-secure-store:
+        optional: true
+      expo-sqlite:
+        optional: true
+      idb:
+        optional: true
+      react:
+        optional: true
+      react-native:
+        optional: true
+      react-native-device-info:
+        optional: true
+      react-native-keychain:
+        optional: true
+
   '@phc/format@1.0.0':
     resolution: {integrity: sha512-m7X9U6BG2+J+R1lSOdCiITLLrxm+cWlNI3HUFA92oLO77ObGNzaKdh8pMLqdZcshtkKuV84olNNXDfMc4FezBQ==}
     engines: {node: '>=10'}
@@ -346,6 +429,9 @@ packages:
   async-generator-function@1.0.0:
     resolution: {integrity: sha512-+NAXNqgCrB95ya4Sr66i1CL2hqLVckAk7xwRYWdcm39/ELQ6YNn1aw5r0bdQtqNZgQpEWzc5yc/igXc7aL5SLA==}
     engines: {node: '>= 0.4'}
+
+  async-lock@1.6.0:
+    resolution: {integrity: sha512-vaPbxYmIr1bWDntkx8Zxc3PZl86+lfwtkHCZmRL5S6Lmcfu7JIqIKcOynDhhWYkshnUgVqkNc9a57qOIhGdrEQ==}
 
   body-parser@2.4.0:
     resolution: {integrity: sha512-Ifk1KcLrxaGt1occQagQNFNNOqRt1LFuehEnHHzB8Z6cRgIxRU1TBaiIsUiCdA+gy5PL7Y1IX31DNKkRmxtXjQ==}
@@ -948,6 +1034,36 @@ snapshots:
     dependencies:
       sparse-bitfield: 3.0.3
 
+  '@noble/ciphers@2.4.0': {}
+
+  '@noble/ciphers@2.5.0': {}
+
+  '@noble/curves@2.4.0':
+    dependencies:
+      '@noble/hashes': 2.4.0
+
+  '@noble/curves@2.5.2':
+    dependencies:
+      '@noble/hashes': 2.5.1
+
+  '@noble/hashes@2.4.0': {}
+
+  '@noble/hashes@2.5.1': {}
+
+  '@noble/post-quantum@0.7.1':
+    dependencies:
+      '@noble/ciphers': 2.4.0
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+
+  '@open-e2ee/signal-protocol-sdk@15.3.1':
+    dependencies:
+      '@noble/ciphers': 2.5.0
+      '@noble/curves': 2.5.2
+      '@noble/hashes': 2.4.0
+      '@noble/post-quantum': 0.7.1
+      async-lock: 1.6.0
+
   '@phc/format@1.0.0': {}
 
   '@socket.io/component-emitter@3.1.2': {}
@@ -1042,6 +1158,8 @@ snapshots:
   async-function@1.0.0: {}
 
   async-generator-function@1.0.0: {}
+
+  async-lock@1.6.0: {}
 
   body-parser@2.4.0:
     dependencies:

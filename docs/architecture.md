@@ -22,7 +22,7 @@ Self-hosted, end-to-end encrypted messaging platform targeting Web (React + Vite
 | 03 | User profiles & search | Done (basic endpoints wired) |
 | 04 | Conversations, membership, encrypted envelope storage, cursor pagination, idempotent receipts | Done |
 | 05 | Authenticated Socket.IO messaging, multi-device fanout, typing, receipts, reconnect sync, rate limits, optional Redis adapter | Done |
-| 06 | Audited Signal Protocol E2EE (1:1) | Planned |
+| 06 | Signal Protocol PQXDH + Double Ratchet 1:1 E2EE (`@open-e2ee/signal-protocol-sdk`) & `/api/v1/keys/*` | Done |
 | 07 | Audited group key protocol (MLS) | Planned |
 | 08–10 | Encrypted media (MinIO), voice notes, WebRTC calling | Planned |
 | 11–12 | Web & Android clients, security audit & production deploy | Planned |

@@ -17,5 +17,9 @@
   },
   "devDependencies": {
     "typescript": "^5.8.2"
+  },
+  "dependencies": {
+    "@narayan-chat/shared": "workspace:*",
+    "@open-e2ee/signal-protocol-sdk": "^15.3.1"
   }
 }

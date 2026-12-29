@@ -150,3 +150,64 @@ export interface ApiErrorResponse {
     details?: unknown;
   };
 }
+
+export interface CompositeIdentityPublicDTO {
+  version: 1;
+  x25519PublicKey: string;
+  ed25519PublicKey: string;
+}
+
+export interface SignedEcPreKeyPublicDTO {
+  keyId: number;
+  publicKey: string;
+  signature: string;
+}
+
+export interface OneTimeEcPreKeyPublicDTO {
+  keyId: number;
+  publicKey: string;
+}
+
+export interface SignedKemPreKeyPublicDTO {
+  keyId: number;
+  publicKey: string;
+  signature: string;
+}
+
+export interface DeviceKeySummaryDTO {
+  userId: string;
+  deviceId: string;
+  deviceName: string;
+  signalDeviceId: number;
+  registrationId: number;
+  identity: CompositeIdentityPublicDTO;
+  identityCommitment: string;
+  ecSignedPreKey: SignedEcPreKeyPublicDTO;
+  kemLastResortPreKey: SignedKemPreKeyPublicDTO;
+  ecOneTimePreKeysRemaining: number;
+  kemOneTimePreKeysRemaining: number;
+  revoked: boolean;
+  lastSeen: string;
+  rotatedAt: string | null;
+}
+
+export interface ClaimedPreKeyBundleDTO {
+  userId: string;
+  deviceId: string;
+  signalDeviceId: number;
+  registrationId: number;
+  identity: CompositeIdentityPublicDTO;
+  ecSignedPreKey: SignedEcPreKeyPublicDTO;
+  ecOneTimePreKey: OneTimeEcPreKeyPublicDTO | null;
+  kemLastResortPreKey: SignedKemPreKeyPublicDTO | null;
+  kemOneTimePreKey: SignedKemPreKeyPublicDTO | null;
+}
+
+export interface PreKeyStatusDTO {
+  deviceId: string;
+  ecOneTimePreKeysRemaining: number;
+  kemOneTimePreKeysRemaining: number;
+  needsReplenishment: boolean;
+}
+
+export const SIGNAL_ENVELOPE_PROTOCOL_VERSION = 2;

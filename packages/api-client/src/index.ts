@@ -1,21 +1,28 @@
 import type {
   ApiErrorResponse,
   AuthSessionResponse,
+  ClaimPreKeysInput,
+  ClaimedPreKeyBundleDTO,
   ConversationDTO,
   CreatePrivateConversationInput,
   DeviceDTO,
+  DeviceKeySummaryDTO,
   LoginInput,
   LogoutInput,
   MessageReceiptDTO,
   MessageReceiptInput,
   MessagesQueryInput,
   PaginatedMessagesResponse,
+  PreKeyStatusDTO,
   PublicUserDTO,
   RefreshTokenInput,
   RegisterInput,
+  RegisterKeysInput,
+  RotateSignedPreKeyInput,
   SendMessageInput,
   SendMessageResponse,
-  UpdateProfileInput
+  UpdateProfileInput,
+  UploadPreKeysInput
 } from "@narayan-chat/shared";
 
 export interface ApiClientConfig {
@@ -201,5 +208,53 @@ export class NarayanApiClient {
         body: JSON.stringify(payload)
       }
     );
+  }
+
+  registerKeys(payload: RegisterKeysInput) {
+    return this.request<{ keyBundle: DeviceKeySummaryDTO }>("/keys/register", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  listOwnKeyDevices() {
+    return this.request<{ devices: DeviceKeySummaryDTO[] }>("/keys/devices", {
+      method: "GET"
+    });
+  }
+
+  getUserKeys(userId: string) {
+    return this.request<{ userId: string; devices: DeviceKeySummaryDTO[] }>(
+      `/keys/${encodeURIComponent(userId)}`,
+      { method: "GET" }
+    );
+  }
+
+  getDeviceKey(userId: string, deviceId: string) {
+    return this.request<{ device: DeviceKeySummaryDTO }>(
+      `/keys/${encodeURIComponent(userId)}/${encodeURIComponent(deviceId)}`,
+      { method: "GET" }
+    );
+  }
+
+  uploadPreKeys(payload: UploadPreKeysInput) {
+    return this.request<PreKeyStatusDTO>("/keys/prekeys", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  claimPreKeys(payload: ClaimPreKeysInput) {
+    return this.request<{ bundles: ClaimedPreKeyBundleDTO[] }>("/keys/prekeys/claim", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  rotateSignedPreKeys(payload: RotateSignedPreKeyInput) {
+    return this.request<{ keyBundle: DeviceKeySummaryDTO }>("/keys/signed-prekey/rotate", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
   }
 }
