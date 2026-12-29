@@ -99,3 +99,26 @@ appDb.calls.createIndex({ callerId: 1, startedAt: -1 });
 appDb.calls.createIndex({ calleeId: 1, startedAt: -1 });
 appDb.calls.createIndex({ status: 1, ringExpiresAt: 1 });
 appDb.calls.createIndex({ status: 1, callerId: 1, calleeId: 1 });
+
+appDb.createCollection("privacy_settings");
+appDb.privacy_settings.createIndex({ userId: 1 }, { unique: true });
+
+appDb.createCollection("blocked_users");
+appDb.blocked_users.createIndex({ blockerId: 1, blockedId: 1 }, { unique: true });
+appDb.blocked_users.createIndex({ blockedId: 1 });
+
+appDb.createCollection("user_reports");
+appDb.user_reports.createIndex({ reporterId: 1, reportedUserId: 1, createdAt: -1 });
+appDb.user_reports.createIndex({ status: 1, createdAt: -1 });
+
+appDb.createCollection("device_security_events");
+appDb.device_security_events.createIndex({ userId: 1, createdAt: -1 });
+appDb.device_security_events.createIndex({ createdAt: 1 }, { expireAfterSeconds: 180 * 24 * 60 * 60 });
+
+appDb.createCollection("privacy_audit_logs");
+appDb.privacy_audit_logs.createIndex({ userId: 1, createdAt: -1 });
+appDb.privacy_audit_logs.createIndex({ createdAt: 1 }, { expireAfterSeconds: 365 * 24 * 60 * 60 });
+
+appDb.createCollection("account_deletion_requests");
+appDb.account_deletion_requests.createIndex({ userId: 1, requestedAt: -1 });
+appDb.account_deletion_requests.createIndex({ status: 1, purgeAfter: 1 });

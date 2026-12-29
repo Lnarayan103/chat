@@ -32,7 +32,8 @@ const envSchema = z.object({
   TURN_STATIC_AUTH_SECRET: z.string().optional(),
   TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
   TURN_REALM: z.string().default("narayan-chat"),
-  CALL_RING_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45)
+  CALL_RING_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45),
+  BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30)
 });
 
 const parsed = envSchema.safeParse(process.env);

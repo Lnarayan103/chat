@@ -117,5 +117,43 @@ export const SOCKET_EVENTS = {
   CALL_ICE: "call:ice",
   CALL_END: "call:end",
   CALL_BUSY: "call:busy",
-  CALL_TIMEOUT: "call:timeout"
+  CALL_TIMEOUT: "call:timeout",
+  PRIVACY_SETTINGS_UPDATED: "privacy:settings:updated",
+  SECURITY_EVENT_NEW: "security:event:new",
+  SIGNAL_SESSION_RESET: "signal:session:reset"
 } as const;
+
+export const PRIVACY_VISIBILITY_LEVELS = ["everyone", "contacts", "nobody"] as const;
+export type PrivacyVisibilityLevel = (typeof PRIVACY_VISIBILITY_LEVELS)[number];
+
+export const DISAPPEARING_MESSAGE_DURATIONS_SECONDS = [
+  60, // 1 minute
+  3600, // 1 hour
+  86400, // 24 hours
+  604800, // 7 days
+  2592000 // 30 days
+] as const;
+
+export const REPORT_REASONS = ["spam", "harassment", "impersonation", "malware", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export const DEVICE_SECURITY_EVENT_TYPES = [
+  "device_registered",
+  "device_unknown_alert",
+  "device_revoked",
+  "remote_logout",
+  "identity_key_changed",
+  "signal_session_reset",
+  "mls_device_removed",
+  "privacy_updated",
+  "user_blocked",
+  "user_unblocked",
+  "user_reported",
+  "account_exported",
+  "account_deletion_requested",
+  "account_deleted"
+] as const;
+export type DeviceSecurityEventType = (typeof DEVICE_SECURITY_EVENT_TYPES)[number];
+
+export const DEVICE_TYPES = ["android", "web", "desktop", "unknown"] as const;
+export type DeviceType = (typeof DEVICE_TYPES)[number];

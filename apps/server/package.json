@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/index.js",
     "test:unit": "node --import tsx --test tests/unit/*.test.ts",
-    "test:integration": "node --import tsx --test tests/integration/*.test.ts",
+    "test:integration": "node --import tsx --test --test-concurrency=1 tests/integration/*.test.ts",
     "test": "pnpm test:unit && pnpm test:integration"
   },
   "dependencies": {

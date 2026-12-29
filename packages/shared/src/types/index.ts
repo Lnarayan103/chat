@@ -3,8 +3,12 @@ import type {
   CallStatus,
   CallType,
   ConversationType,
+  DeviceSecurityEventType,
+  DeviceType,
   GroupRole,
   MessageType,
+  PrivacyVisibilityLevel,
+  ReportReason,
   UserStatus
 } from "../constants/index.js";
 
@@ -456,4 +460,142 @@ export interface CallIdentityBindingPayload {
   dtlsFingerprints: string[];
   sdpSha256: string;
   issuedAt: string;
+}
+
+export interface PrivacySettingsDTO {
+  userId: string;
+  lastSeenVisibility: PrivacyVisibilityLevel;
+  onlineStatusVisibility: PrivacyVisibilityLevel;
+  profilePhotoVisibility: PrivacyVisibilityLevel;
+  readReceiptsEnabled: boolean;
+  typingIndicatorsEnabled: boolean;
+  disappearingMessageDefaultSeconds: number | null;
+  unknownDeviceAlertEnabled: boolean;
+  updatedAt: string;
+}
+
+export interface BlockedUserDTO {
+  userId: string;
+  username: string;
+  displayName: string;
+  blockedAt: string;
+}
+
+export interface UserReportDTO {
+  id: string;
+  reporterId: string;
+  reportedUserId: string;
+  reason: ReportReason;
+  conversationId: string | null;
+  status: "pending" | "reviewed" | "dismissed" | "actioned";
+  createdAt: string;
+}
+
+export interface LinkedDeviceSecurityDTO {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  deviceType: DeviceType;
+  lastSeen: string;
+  revoked: boolean;
+  revokedAt: string | null;
+  hasSignalKeys: boolean;
+  identityCommitment: string | null;
+  activeSessionsCount: number;
+  isCurrentDevice: boolean;
+  unknownDeviceWarning: boolean;
+  createdAt: string;
+}
+
+export interface DeviceSecurityEventDTO {
+  id: string;
+  userId: string;
+  deviceId: string | null;
+  eventType: DeviceSecurityEventType;
+  actorUserId: string | null;
+  actorDeviceId: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  createdAt: string;
+}
+
+export interface SecurityDashboardDTO {
+  privacySettings: PrivacySettingsDTO;
+  blockedUsersCount: number;
+  activeDevicesCount: number;
+  revokedDevicesCount: number;
+  recentSecurityEventsCount: number;
+  pendingDeletion: AccountDeletionStatusDTO | null;
+}
+
+export interface AccountExportDTO {
+  exportedAt: string;
+  schemaVersion: 1;
+  attestations: {
+    containsPrivateKeys: false;
+    containsPlaintextMessages: false;
+    containsPasswordHash: false;
+    containsRefreshTokens: false;
+  };
+  profile: PublicUserDTO;
+  privacySettings: PrivacySettingsDTO;
+  devices: Array<{
+    deviceId: string;
+    deviceName: string;
+    deviceType: DeviceType;
+    revoked: boolean;
+    lastSeen: string;
+    createdAt: string;
+    identityCommitment: string | null;
+  }>;
+  blockedUserIds: string[];
+  conversations: Array<{
+    id: string;
+    type: ConversationType;
+    participants: string[];
+    createdAt: string;
+    lastMessageAt: string | null;
+  }>;
+  groups: Array<{
+    groupId: string;
+    role: GroupRole;
+    status: "active" | "removed";
+    joinedAtEpoch: number;
+    removedInEpoch: number | null;
+  }>;
+  encryptedMessages: Array<{
+    id: string;
+    conversationId: string;
+    senderId: string;
+    senderDeviceId: string;
+    type: MessageType;
+    protocolVersion: number;
+    ciphertext: string;
+    createdAt: string;
+    expiresAt: string | null;
+  }>;
+  calls: Array<{
+    id: string;
+    conversationId: string;
+    callerId: string;
+    calleeId: string;
+    type: CallType;
+    status: CallStatus;
+    durationSeconds: number;
+    startedAt: string;
+    endedAt: string | null;
+  }>;
+  securityEvents: DeviceSecurityEventDTO[];
+}
+
+export interface AccountDeletionStatusDTO {
+  id: string;
+  status: "pending" | "completed" | "failed";
+  requestedAt: string;
+  logicalDeletedAt: string | null;
+  purgeAfter: string;
+  backupRetentionDays: number;
+  revokedSessionsCount: number;
+  revokedDevicesCount: number;
+  deletedMediaObjectsCount: number;
+  policySummary: string;
 }

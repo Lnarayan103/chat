@@ -598,3 +598,70 @@ export type CallAnswerSocketInput = z.infer<typeof callAnswerSocketSchema>;
 export type CallIceSocketInput = z.infer<typeof callIceSocketSchema>;
 export type IceCandidatePayload = z.infer<typeof iceCandidatePayloadSchema>;
 export type SdpDescriptionPayload = z.infer<typeof sdpDescriptionSchema>;
+
+// --- Phase 10: Advanced Privacy & Device Management ---
+
+export const privacyVisibilitySchema = z.enum(["everyone", "contacts", "nobody"]);
+
+export const disappearingSecondsSchema = z
+  .number()
+  .int()
+  .refine((v) => v === 60 || v === 3600 || v === 86400 || v === 604800 || v === 2592000, {
+    message: "Disappearing timer must be one of: 60, 3600, 86400, 604800, 2592000 seconds"
+  });
+
+export const updatePrivacySettingsSchema = z
+  .object({
+    lastSeenVisibility: privacyVisibilitySchema.optional(),
+    onlineStatusVisibility: privacyVisibilitySchema.optional(),
+    profilePhotoVisibility: privacyVisibilitySchema.optional(),
+    readReceiptsEnabled: z.boolean().optional(),
+    typingIndicatorsEnabled: z.boolean().optional(),
+    disappearingMessageDefaultSeconds: disappearingSecondsSchema.nullable().optional(),
+    unknownDeviceAlertEnabled: z.boolean().optional()
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one privacy setting field must be provided"
+  });
+
+export const blockUserSchema = z
+  .object({
+    reason: z.string().trim().max(200).optional()
+  })
+  .strict();
+
+export const reportUserSchema = z
+  .object({
+    reason: z.enum(["spam", "harassment", "impersonation", "malware", "other"]),
+    details: z.string().trim().max(500).optional(),
+    conversationId: z.string().trim().min(1).max(64).optional()
+  })
+  .strict();
+
+export const securityEventsQuerySchema = z.object({
+  cursor: z.string().datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30)
+});
+
+export const exportAccountSchema = z
+  .object({
+    includeEncryptedMessages: z.boolean().default(true),
+    includeCalls: z.boolean().default(true)
+  })
+  .strict();
+
+export const deleteAccountSchema = z
+  .object({
+    password: z.string().min(1, "Password confirmation is required").max(128),
+    confirmUsername: z.string().trim().toLowerCase().min(3).max(32),
+    reason: z.string().trim().max(240).optional()
+  })
+  .strict();
+
+export type UpdatePrivacySettingsInput = z.infer<typeof updatePrivacySettingsSchema>;
+export type BlockUserInput = z.infer<typeof blockUserSchema>;
+export type ReportUserInput = z.infer<typeof reportUserSchema>;
+export type SecurityEventsQueryInput = z.infer<typeof securityEventsQuerySchema>;
+export type ExportAccountInput = z.infer<typeof exportAccountSchema>;
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;

@@ -9,6 +9,7 @@ import { env } from "../../config/env.js";
 import { AppError } from "../../utils/errors.js";
 import { assertValidObjectId, ensureConversationMembership } from "../conversations/conversations.service.js";
 import { DeviceModel } from "../devices/device.model.js";
+import { isBlockedEitherWay } from "../privacy/privacy.service.js";
 import { UserModel } from "../users/user.model.js";
 import { CallModel, toCallRecordDTO, type CallDocument } from "./call.model.js";
 import { callReplayGuard } from "./callReplayGuard.js";
@@ -96,6 +97,10 @@ export async function createCall(
     throw new AppError(400, "INVALID_PARTICIPANT", "Cannot place a call without a peer participant");
   }
   const calleeId = calleeIdObj.toString();
+
+  if (await isBlockedEitherWay(callerId, calleeId)) {
+    throw new AppError(403, "USER_BLOCKED", "Calling is blocked between these users");
+  }
 
   // Idempotent invite retry handling
   const existing = await CallModel.findOne({

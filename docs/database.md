@@ -56,5 +56,10 @@
 - **Never stores** audio/video streams, call recordings, or permanent TURN credentials.
 - Indexes: `{ callerId, callerDeviceId, clientCallId }` unique, `{ conversationId, startedAt: -1 }`, `{ callerId, startedAt: -1 }`, `{ calleeId, startedAt: -1 }`, `{ status, ringExpiresAt }`, `{ status, callerId, calleeId }`.
 
-## Planned Collections (Phase 10)
-- `blockLists`
+### Privacy & Security Collections (Phase 10)
+- `privacy_settings`: unique `userId`, visibility levels (`lastSeen`, `onlineStatus`, `profilePhoto`), `readReceiptsEnabled`, `typingIndicatorsEnabled`, `disappearingMessageDefaultSeconds`, `unknownDeviceAlertEnabled`.
+- `blocked_users`: unique `{ blockerId, blockedId }`, index `{ blockedId }`.
+- `user_reports`: `reporterId`, `reportedUserId`, `reason`, minimized `details` (no plaintext messages), `conversationId`, `status`.
+- `device_security_events`: secret-free security log (`device_registered`, `device_unknown_alert`, `device_revoked`, `remote_logout`, `mls_device_removed`, `privacy_updated`, `user_blocked`, `account_exported`, `account_deleted`), `180d` TTL index.
+- `privacy_audit_logs`: minimal compliance trail (`userId`, `action`, `targetId`, `outcome`), `365d` TTL index.
+- `account_deletion_requests`: `userId`, `status`, `requestedAt`, `logicalDeletedAt`, `purgeAfter`, `backupRetentionDays`, `revokedSessionsCount`, `revokedDevicesCount`, `deletedMediaObjectsCount`.

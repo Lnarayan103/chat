@@ -12,6 +12,7 @@ import {
   assertValidObjectId,
   ensureConversationMembership
 } from "../conversations/conversations.service.js";
+import { getOrCreatePrivacySettings, isBlockedEitherWay } from "../privacy/privacy.service.js";
 import { MessageModel, toEncryptedMessageDTO, type MessageDocument } from "./message.model.js";
 import { MessageReceiptModel, toMessageReceiptDTO } from "./messageReceipt.model.js";
 
@@ -70,6 +71,13 @@ export async function sendEncryptedMessage(
   const conversation = await ensureConversationMembership(input.conversationId, senderId);
   const participantIds = conversation.participants.map((id) => id.toString());
 
+  if (conversation.type === "private") {
+    const peerId = participantIds.find((id) => id !== senderId);
+    if (peerId && (await isBlockedEitherWay(senderId, peerId))) {
+      throw new AppError(403, "USER_BLOCKED", "Messaging is blocked between these users");
+    }
+  }
+
   // Check idempotency before bumping conversation sequence counter
   const preExisting = await resolveDuplicateMessage(
     senderId,
@@ -100,7 +108,13 @@ export async function sendEncryptedMessage(
     throw new AppError(404, "CONVERSATION_NOT_FOUND", "Conversation not found");
   }
 
-  const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
+  let expiresAt: Date | null = input.expiresAt ? new Date(input.expiresAt) : null;
+  if (!expiresAt && input.expiresAt === undefined) {
+    const senderPrivacy = await getOrCreatePrivacySettings(senderId);
+    if (senderPrivacy.disappearingMessageDefaultSeconds) {
+      expiresAt = new Date(Date.now() + senderPrivacy.disappearingMessageDefaultSeconds * 1000);
+    }
+  }
 
   try {
     const message = await MessageModel.create({
@@ -216,6 +230,17 @@ export async function recordMessageReceipt(
     throw new AppError(400, "INVALID_RECEIPT", "Sender cannot submit a delivery/read receipt for their own message");
   }
 
+  let effectiveStatus: ReceiptStatus = requestedStatus;
+  if (requestedStatus === "read") {
+    const [senderPrivacy, recipientPrivacy] = await Promise.all([
+      getOrCreatePrivacySettings(message.senderId.toString()),
+      getOrCreatePrivacySettings(userId)
+    ]);
+    if (!senderPrivacy.readReceiptsEnabled || !recipientPrivacy.readReceiptsEnabled) {
+      effectiveStatus = "delivered";
+    }
+  }
+
   const participantIds = conversation.participants.map((id) => id.toString());
   const now = new Date();
 
@@ -234,9 +259,9 @@ export async function recordMessageReceipt(
         conversationId: message.conversationId,
         recipientUserId: userId,
         recipientDeviceId: deviceId,
-        status: requestedStatus,
+        status: effectiveStatus,
         deliveredAt: now,
-        readAt: requestedStatus === "read" ? now : null
+        readAt: effectiveStatus === "read" ? now : null
       });
       changed = true;
     } catch (err) {
@@ -253,7 +278,7 @@ export async function recordMessageReceipt(
         throw err;
       }
     }
-  } else if (requestedStatus === "read" && receipt.status !== "read") {
+  } else if (effectiveStatus === "read" && receipt.status !== "read") {
     receipt.status = "read";
     if (!receipt.deliveredAt) {
       receipt.deliveredAt = now;
@@ -265,7 +290,7 @@ export async function recordMessageReceipt(
 
   if (changed) {
     const maxUpdate: Record<string, number> = { lastDeliveredSeq: message.seq };
-    if (requestedStatus === "read") {
+    if (effectiveStatus === "read") {
       maxUpdate.lastReadSeq = message.seq;
     }
     await ConversationMemberModel.updateOne(

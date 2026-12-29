@@ -1,10 +1,24 @@
 import type {
+  AccountDeletionStatusDTO,
+  AccountExportDTO,
   AnswerCallInput,
   ApiErrorResponse,
   AttachmentRecordDTO,
   AuthSessionResponse,
+  BlockUserInput,
+  BlockedUserDTO,
   CallHistoryQueryInput,
   CallRecordDTO,
+  DeleteAccountInput,
+  DeviceSecurityEventDTO,
+  ExportAccountInput,
+  LinkedDeviceSecurityDTO,
+  PrivacySettingsDTO,
+  ReportUserInput,
+  SecurityDashboardDTO,
+  SecurityEventsQueryInput,
+  UpdatePrivacySettingsInput,
+  UserReportDTO,
   ClaimMlsKeyPackageInput,
   ClaimPreKeysInput,
   ClaimedMlsKeyPackageDTO,
@@ -461,6 +475,83 @@ export class NarayanApiClient {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<PaginatedCallHistoryResponse>(`/calls/history${suffix}`, {
       method: "GET"
+    });
+  }
+
+  getPrivacySettings() {
+    return this.request<{ settings: PrivacySettingsDTO }>("/privacy/settings", { method: "GET" });
+  }
+
+  updatePrivacySettings(payload: UpdatePrivacySettingsInput) {
+    return this.request<{ settings: PrivacySettingsDTO }>("/privacy/settings", {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  listBlockedUsers() {
+    return this.request<{ blocked: BlockedUserDTO[] }>("/users/me/blocked", { method: "GET" });
+  }
+
+  blockUser(userId: string, payload: BlockUserInput = {}) {
+    return this.request<{ blocked: BlockedUserDTO }>(`/users/${encodeURIComponent(userId)}/block`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  unblockUser(userId: string) {
+    return this.request<void>(`/users/${encodeURIComponent(userId)}/block`, { method: "DELETE" });
+  }
+
+  reportUser(userId: string, payload: ReportUserInput) {
+    return this.request<{ report: UserReportDTO }>(`/users/${encodeURIComponent(userId)}/report`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  getSecurityDashboard() {
+    return this.request<SecurityDashboardDTO>("/security/dashboard", { method: "GET" });
+  }
+
+  listLinkedDevicesSecurity() {
+    return this.request<{ devices: LinkedDeviceSecurityDTO[] }>("/security/devices", {
+      method: "GET"
+    });
+  }
+
+  revokeLinkedDeviceSecurity(deviceId: string) {
+    return this.request<{
+      deviceId: string;
+      revokedSessionsCount: number;
+      mlsGroupsAffected: number;
+      callsTerminated: number;
+    }>(`/security/devices/${encodeURIComponent(deviceId)}`, { method: "DELETE" });
+  }
+
+  listSecurityEvents(query: Partial<SecurityEventsQueryInput> = {}) {
+    const qs = new URLSearchParams();
+    if (query.cursor !== undefined) qs.set("cursor", query.cursor);
+    if (query.limit !== undefined) qs.set("limit", String(query.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<{ events: DeviceSecurityEventDTO[]; nextCursor: string | null; hasMore: boolean }>(
+      `/security/events${suffix}`,
+      { method: "GET" }
+    );
+  }
+
+  exportAccount(payload: Partial<ExportAccountInput> = {}) {
+    return this.request<AccountExportDTO>("/account/export", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  deleteAccount(payload: DeleteAccountInput) {
+    return this.request<AccountDeletionStatusDTO>("/account/delete", {
+      method: "POST",
+      body: JSON.stringify(payload)
     });
   }
 }

@@ -66,6 +66,17 @@
 - `PATCH /api/v1/calls/:id/answer` — Atomic accept (`ringing` → `accepted`); emits `call:accept` to caller and `call:end` (`answered_elsewhere`) to callee's sibling devices.
 - `PATCH /api/v1/calls/:id/end` — Reject, cancel, or hang up an active/ringing call and compute duration.
 
+## Advanced Privacy & Device Management (Phase 10, *Auth required*)
+- `GET /api/v1/privacy/settings` / `PATCH /api/v1/privacy/settings` — Last seen, online status, profile photo visibility, read receipts, typing indicators, disappearing message default timer, unknown device alerts. Updates sync across all connected devices via `privacy:settings:updated`.
+- `POST /api/v1/users/:id/block` / `DELETE /api/v1/users/:id/block` / `GET /api/v1/users/me/blocked` — Enforces mutual block across messaging, calling, typing, new conversation creation, and user search.
+- `POST /api/v1/users/:id/report` — Submits minimized abuse report (`user_reports`, no plaintext message storage).
+- `GET /api/v1/security/dashboard` — Aggregated privacy & device security summary.
+- `GET /api/v1/security/devices` — Linked Android/Web/Desktop devices with `hasSignalKeys`, `activeSessionsCount`, `unknownDeviceWarning`.
+- `DELETE /api/v1/security/devices/:id` — Unified remote logout & revocation (sessions, Signal keys + `signal:session:reset`, MLS group leaves + admin notification, active WebRTC calls `device_revoked`, immediate socket disconnect).
+- `GET /api/v1/security/events` — Paginated secret-free device security history.
+- `POST /api/v1/account/export` — Exports profile, settings, devices, metadata, and ciphertexts only (`containsPrivateKeys: false`, `containsPlaintextMessages: false`).
+- `POST /api/v1/account/delete` — Password + `confirmUsername` confirmation; performs immediate logical deletion/anonymization, revokes all devices/sessions/keys/MLS leaves, terminates active calls, deletes live S3 media objects, disconnects sockets, and tracks backup expiration (`BACKUP_RETENTION_DAYS=30`).
+
 ## Socket.IO Realtime Events
 Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <accessToken>`. All mutating events verify conversation/group membership, active device/session state, strict Zod schemas, and per-device sliding-window rate limits.
 
@@ -74,8 +85,8 @@ Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <acces
 | `message:send` | Client → Server (ack) | Send opaque/Signal 1:1 encrypted envelope (idempotent) |
 | `message:new` | Server → Client | Multi-device fanout to all participant devices |
 | `message:delivered` | Client ↔ Server (ack) | Record/broadcast idempotent delivery receipt |
-| `message:read` | Client ↔ Server (ack) | Record/broadcast idempotent read receipt |
-| `typing:start` / `typing:stop` | Client ↔ Server (ack) | Conversation-scoped typing indicator |
+| `message:read` | Client ↔ Server (ack) | Record/broadcast idempotent read receipt (suppressed when `readReceiptsEnabled: false`) |
+| `typing:start` / `typing:stop` | Client ↔ Server (ack) | Conversation-scoped typing indicator (suppressed when `typingIndicatorsEnabled: false` or blocked) |
 | `sync:missed` | Client → Server (ack) | Fetch 1:1 messages with `seq > afterSeq` after reconnect |
 | `group:message:send` | Client → Server (ack) | Send MLS `PrivateMessage` (idempotent, active device + exact epoch) |
 | `group:message:new` | Server → Client | Device-scoped fanout to active group member devices only |
@@ -93,3 +104,6 @@ Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <acces
 | `call:offer` / `call:answer` | Client ↔ Server (ack) | DTLS-SRTP SDP + opaque Signal-encrypted identity binding envelope |
 | `call:ice` | Client ↔ Server (ack) | Trickle ICE candidate relay strictly between accepted devices |
 | `call:end` | Client ↔ Server (ack) | Terminate call (`hangup`, `device_revoked`, `security_mismatch`, etc.) |
+| `privacy:settings:updated` | Server → Client | Real-time sync of privacy changes across all user's devices |
+| `security:event:new` | Server → Client | Real-time unknown-device / revocation / privacy security alerts |
+| `signal:session:reset` | Server → Client | Instruct peers to reset Signal session after device revocation |

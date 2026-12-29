@@ -26,5 +26,5 @@ Self-hosted, end-to-end encrypted messaging platform targeting Web (React + Vite
 | 07 | Standards-based MLS (RFC 9420) encrypted group messaging (`ts-mls@2.0.1`) | Done |
 | 08 | Client-side chunked AES-256-GCM encrypted media & voice messages via S3 presigned URLs (RustFS / MinIO SDK) | Done |
 | 09 | 1:1 WebRTC audio/video calling, Coturn TURN REST credentials, DTLS-SRTP Signal identity binding | Done |
-| 10 | Advanced privacy & device management | Planned |
+| 10 | Advanced privacy settings, blocking, reporting, linked devices, remote logout, export & deletion | Done |
 | 11–12 | Web & Android clients, security audit & production deploy | Planned |

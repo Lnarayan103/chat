@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import type { ConversationDTO, PublicUserDTO } from "@narayan-chat/shared";
 import { AppError } from "../../utils/errors.js";
+import { isBlockedEitherWay } from "../privacy/privacy.service.js";
 import { UserModel, toPublicUserDTO } from "../users/user.model.js";
 import {
   ConversationModel,
@@ -84,6 +85,9 @@ export async function createOrGetPrivateConversation(
   let created = false;
 
   if (!conversation) {
+    if (await isBlockedEitherWay(currentUserId, participantId)) {
+      throw new AppError(403, "USER_BLOCKED", "Cannot start a conversation with a blocked user");
+    }
     try {
       conversation = await ConversationModel.create({
         type: "private",

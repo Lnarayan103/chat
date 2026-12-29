@@ -19,6 +19,7 @@ import {
   syncMissedSchema,
   typingEventSchema,
   type CallSignalEventDTO,
+  type DeviceSecurityEventDTO,
   type EncryptedMessageDTO,
   type GroupEpochDTO,
   type GroupEventDTO,
@@ -27,6 +28,7 @@ import {
   type MessageReceiptDTO,
   type PaginatedGroupMessagesResponse,
   type PaginatedMessagesResponse,
+  type PrivacySettingsDTO,
   type SendGroupMessageResponse,
   type SendMessageResponse,
   type SocketAck,
@@ -40,6 +42,7 @@ import { DeviceModel } from "../modules/devices/device.model.js";
 import { SessionModel } from "../modules/auth/session.model.js";
 import { UserModel } from "../modules/users/user.model.js";
 import { ensureConversationMembership } from "../modules/conversations/conversations.service.js";
+import { getOrCreatePrivacySettings, isBlockedEitherWay } from "../modules/privacy/privacy.service.js";
 import {
   listConversationMessages,
   recordMessageReceipt,
@@ -370,9 +373,18 @@ export async function initSocketServer(
           deviceId: auth.deviceId
         };
 
+        const senderPrivacy = await getOrCreatePrivacySettings(auth.userId);
+        if (!senderPrivacy.typingIndicatorsEnabled) {
+          replyAck(ack, { ok: true, data: typingPayload });
+          return;
+        }
+
         for (const participantId of conversation.participants) {
           const targetId = participantId.toString();
           if (targetId === auth.userId) {
+            continue;
+          }
+          if (conversation.type === "private" && (await isBlockedEitherWay(auth.userId, targetId))) {
             continue;
           }
           io.to(`user:${targetId}`).emit(eventName, typingPayload);
@@ -1010,6 +1022,32 @@ export function emitCallEventToDevices(
   payload: CallSignalEventDTO
 ): void {
   emitToDevices(targets, event, payload);
+}
+
+export function emitPrivacySettingsUpdated(userId: string, settings: PrivacySettingsDTO): void {
+  if (!ioInstance) {
+    return;
+  }
+  ioInstance.to(`user:${userId}`).emit(SOCKET_EVENTS.PRIVACY_SETTINGS_UPDATED, settings);
+}
+
+export function emitSecurityEventToUser(userId: string, event: DeviceSecurityEventDTO): void {
+  if (!ioInstance) {
+    return;
+  }
+  ioInstance.to(`user:${userId}`).emit(SOCKET_EVENTS.SECURITY_EVENT_NEW, event);
+}
+
+export function emitSignalSessionReset(
+  peerUserIds: string[],
+  payload: { userId: string; revokedDeviceId: string; reason: string; occurredAt: string }
+): void {
+  if (!ioInstance) {
+    return;
+  }
+  for (const peerId of Array.from(new Set(peerUserIds))) {
+    ioInstance.to(`user:${peerId}`).emit(SOCKET_EVENTS.SIGNAL_SESSION_RESET, payload);
+  }
 }
 
 export function disconnectDeviceSockets(userId: string, deviceId: string): void {

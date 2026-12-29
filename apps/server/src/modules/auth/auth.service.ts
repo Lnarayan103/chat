@@ -10,6 +10,8 @@ import {
 } from "../../utils/crypto.js";
 import { AppError } from "../../utils/errors.js";
 import { DeviceModel, toDeviceDTO, type DeviceDocument } from "../devices/device.model.js";
+import { emitSecurityEventToUser } from "../../sockets/index.js";
+import { getOrCreatePrivacySettings, recordSecurityEvent } from "../privacy/privacy.service.js";
 import { UserModel, toPublicUserDTO, type UserDocument } from "../users/user.model.js";
 import { SessionModel } from "./session.model.js";
 
@@ -42,7 +44,8 @@ async function upsertDeviceForUser(userId: string, input: DeviceInput): Promise<
     return existing;
   }
 
-  return DeviceModel.create({
+  const priorCount = await DeviceModel.countDocuments({ userId });
+  const created = await DeviceModel.create({
     userId,
     deviceId: input.deviceId,
     deviceName: input.deviceName,
@@ -51,6 +54,33 @@ async function upsertDeviceForUser(userId: string, input: DeviceInput): Promise<
     lastSeen: new Date(),
     revoked: false
   });
+
+  const regEvent = await recordSecurityEvent({
+    userId,
+    deviceId: created.deviceId,
+    eventType: "device_registered",
+    actorUserId: userId,
+    actorDeviceId: created.deviceId,
+    metadata: { deviceName: created.deviceName, isFirstDevice: priorCount === 0 }
+  });
+  emitSecurityEventToUser(userId, regEvent);
+
+  if (priorCount > 0) {
+    const privacy = await getOrCreatePrivacySettings(userId);
+    if (privacy.unknownDeviceAlertEnabled) {
+      const alertEvent = await recordSecurityEvent({
+        userId,
+        deviceId: created.deviceId,
+        eventType: "device_unknown_alert",
+        actorUserId: userId,
+        actorDeviceId: created.deviceId,
+        metadata: { deviceName: created.deviceName }
+      });
+      emitSecurityEventToUser(userId, alertEvent);
+    }
+  }
+
+  return created;
 }
 
 async function issueSessionTokens(
