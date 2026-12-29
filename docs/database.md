@@ -1,33 +1,33 @@
 # Narayan Chat — Database Design (`narayan_chat`)
 
-## Implemented Collections (Phase 02)
+## Implemented Collections (Phases 01–05)
 
 ### `users`
-- `username` (unique, lowercase, 3–32 chars)
-- `displayName`
-- `email` (optional, partial unique index when string)
-- `passwordHash` (Argon2id, `select: false`)
-- `avatar`, `bio`, `status` (`active | suspended | deleted`)
-- `createdAt`, `updatedAt`
+- `username` (unique, lowercase, 3–32 chars), `displayName`, `email` (optional, partial unique index), `passwordHash` (Argon2id, `select: false`), `avatar`, `bio`, `status`, timestamps.
 
 ### `devices`
-- `userId` (ObjectId → `users`)
-- `deviceId` (client-generated device identifier; unique per `userId`)
-- `deviceName`
-- `identityPublicKey` (base64 public key only; private keys NEVER leave the client)
-- `registrationId` (Signal registration ID)
-- `lastSeen`, `revoked`, `revokedAt`
-- Indexes: `{ userId: 1, deviceId: 1 }` unique, `{ userId: 1, revoked: 1 }`
+- `userId`, `deviceId` (unique per `userId`), `deviceName`, `identityPublicKey`, `registrationId`, `lastSeen`, `revoked`, `revokedAt`.
+- Indexes: `{ userId: 1, deviceId: 1 }` unique, `{ userId: 1, revoked: 1 }`.
 
 ### `sessions`
-- `userId`, `deviceDocId`, `deviceId`
-- `refreshTokenHash` (HMAC-SHA256 hash of opaque refresh token; unique)
-- `familyId` (for refresh-token reuse detection)
-- `expiresAt` (MongoDB TTL index `expireAfterSeconds: 0`)
-- `revokedAt`, `replacedByTokenHash`, `userAgent`, `ipAddress`
+- `userId`, `deviceDocId`, `deviceId`, `refreshTokenHash` (HMAC-SHA256, unique), `familyId`, `expiresAt` (TTL `0`), `revokedAt`, `replacedByTokenHash`, `userAgent`, `ipAddress`.
 
-## Planned Collections (Phases 04–10)
+### `conversations`
+- `type` (`private | group`), `participants` (ObjectId[]), `participantKey` (deterministic sorted `"idA:idB"`, unique partial index for `private` chats), `title`, `avatar`, `lastMessageAt`, `lastMessageSeq` (atomic `$inc` per-conversation monotonic counter).
+- Indexes: `{ participants: 1, lastMessageAt: -1 }`, `{ participantKey: 1 }` unique partial.
+
+### `conversationMembers`
+- `conversationId`, `userId`, `role` (`owner | admin | member`), `joinedAt`, `lastDeliveredSeq`, `lastReadSeq`.
+- Indexes: `{ conversationId: 1, userId: 1 }` unique, `{ userId: 1, conversationId: 1 }`.
+
+### `messages`
+- `conversationId`, `senderId`, `senderDeviceId`, `clientMessageId` (idempotency key), `seq` (strictly monotonic per conversation), `type`, `ciphertext` (opaque encrypted envelope only; no plaintext columns), `protocolVersion`, `expiresAt` (optional partial TTL `0`), `createdAt`.
+- Indexes: `{ senderId: 1, senderDeviceId: 1, clientMessageId: 1 }` unique, `{ conversationId: 1, seq: -1 }` unique, `{ conversationId: 1, createdAt: -1 }`.
+
+### `messageReceipts`
+- `messageId`, `conversationId`, `recipientUserId`, `recipientDeviceId`, `status` (`delivered | read`), `deliveredAt`, `readAt`.
+- Indexes: `{ messageId: 1, recipientUserId: 1, recipientDeviceId: 1 }` unique, `{ conversationId: 1, recipientUserId: 1, status: 1 }`.
+
+## Planned Collections (Phases 06–10)
 - `identityKeys`, `preKeys` (public E2EE key bundles)
-- `conversations` (indexed on `participants`)
-- `messages` (ciphertext only; indexed on `{ conversationId: 1, createdAt: -1 }`, TTL on `expiresAt`)
-- `groupMembers`, `attachments`, `calls`, `blockLists`
+- `attachments`, `calls`, `blockLists`

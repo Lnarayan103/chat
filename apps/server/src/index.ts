@@ -2,14 +2,14 @@ import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
-import { initSocketServer } from "./sockets/index.js";
+import { closeSocketServer, initSocketServer } from "./sockets/index.js";
 
 async function bootstrap(): Promise<void> {
   await connectDatabase();
 
   const app = createApp();
   const httpServer = createServer(app);
-  const io = initSocketServer(httpServer);
+  await initSocketServer(httpServer);
 
   httpServer.listen(env.PORT, () => {
     console.log(`Narayan Chat API running on port ${env.PORT} (${env.NODE_ENV})`);
@@ -17,12 +17,13 @@ async function bootstrap(): Promise<void> {
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}, shutting down gracefully...`);
-    io.close(() => {
+    void (async () => {
+      await closeSocketServer();
       httpServer.close(async () => {
         await disconnectDatabase();
         process.exit(0);
       });
-    });
+    })();
 
     setTimeout(() => {
       console.error("Forced shutdown after timeout");

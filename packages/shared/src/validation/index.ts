@@ -61,9 +61,74 @@ export const updateProfileSchema = z
     message: "At least one field must be provided for update"
   });
 
+export const createPrivateConversationSchema = z
+  .object({
+    participantId: z.string().trim().min(1, "participantId is required").max(64)
+  })
+  .strict();
+
+export const sendMessageSchema = z
+  .object({
+    conversationId: z.string().trim().min(1, "conversationId is required").max(64),
+    clientMessageId: z
+      .string()
+      .trim()
+      .min(8, "clientMessageId must be at least 8 characters")
+      .max(128, "clientMessageId must be at most 128 characters")
+      .regex(/^[a-zA-Z0-9._:-]+$/, "clientMessageId contains invalid characters"),
+    type: z.enum(["text", "image", "video", "audio", "file"]).default("text"),
+    // Opaque client-encrypted payload only; Phase 06 integrates audited Signal Protocol envelopes.
+    ciphertext: z
+      .string()
+      .min(1, "ciphertext is required")
+      .max(65536, "ciphertext exceeds maximum envelope size"),
+    protocolVersion: z.number().int().min(1).max(10).default(1),
+    expiresAt: z.string().datetime().nullable().optional()
+  })
+  .strict();
+
+export const messageReceiptSchema = z
+  .object({
+    status: z.enum(["delivered", "read"])
+  })
+  .strict();
+
+export const socketReceiptSchema = z
+  .object({
+    messageId: z.string().trim().min(1, "messageId is required").max(64)
+  })
+  .strict();
+
+export const typingEventSchema = z
+  .object({
+    conversationId: z.string().trim().min(1, "conversationId is required").max(64)
+  })
+  .strict();
+
+export const syncMissedSchema = z
+  .object({
+    conversationId: z.string().trim().min(1, "conversationId is required").max(64),
+    afterSeq: z.number().int().min(0),
+    limit: z.number().int().min(1).max(100).default(50)
+  })
+  .strict();
+
+export const messagesQuerySchema = z.object({
+  cursor: z.coerce.number().int().positive().optional(),
+  afterSeq: z.coerce.number().int().min(0).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30)
+});
+
 export type DeviceInput = z.infer<typeof deviceInputSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
 export type LogoutInput = z.infer<typeof logoutSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+export type CreatePrivateConversationInput = z.infer<typeof createPrivateConversationSchema>;
+export type SendMessageInput = z.infer<typeof sendMessageSchema>;
+export type MessageReceiptInput = z.infer<typeof messageReceiptSchema>;
+export type SocketReceiptInput = z.infer<typeof socketReceiptSchema>;
+export type TypingEventInput = z.infer<typeof typingEventSchema>;
+export type SyncMissedInput = z.infer<typeof syncMissedSchema>;
+export type MessagesQueryInput = z.infer<typeof messagesQuerySchema>;

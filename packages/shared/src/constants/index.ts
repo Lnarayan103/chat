@@ -20,6 +20,12 @@ export type CallType = (typeof CALL_TYPES)[number];
 export const CALL_STATUSES = ["ringing", "accepted", "ended", "missed", "declined"] as const;
 export type CallStatus = (typeof CALL_STATUSES)[number];
 
+export const RECEIPT_STATUSES = ["delivered", "read"] as const;
+export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
+
+export const CLIENT_MESSAGE_TYPES = ["text", "image", "video", "audio", "file"] as const;
+export type ClientMessageType = (typeof CLIENT_MESSAGE_TYPES)[number];
+
 export const SOCKET_EVENTS = {
   MESSAGE_SEND: "message:send",
   MESSAGE_NEW: "message:new",
@@ -27,6 +33,7 @@ export const SOCKET_EVENTS = {
   MESSAGE_READ: "message:read",
   TYPING_START: "typing:start",
   TYPING_STOP: "typing:stop",
+  SYNC_MISSED: "sync:missed",
   PRESENCE_UPDATE: "presence:update",
   CALL_OFFER: "call:offer",
   CALL_ANSWER: "call:answer",

@@ -17,5 +17,24 @@
 - `GET /api/v1/users/me/devices` — List all registered devices for the current user.
 - `DELETE /api/v1/users/me/devices/:id` — Revoke a device by document `_id` or `deviceId`, revoke all of its sessions, and disconnect its active Socket.IO connections.
 
-## Socket.IO Handshake Authentication
-Pass the JWT access token via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <accessToken>`. The server verifies the JWT, active user status, non-revoked device, and active session before allowing connection.
+## Conversations & Messaging *(Auth required)*
+- `GET /api/v1/conversations` — Lists authenticated user's conversations sorted by latest activity.
+- `POST /api/v1/conversations` — Creates or idempotently returns a private conversation (`{ participantId }`). Returns `201` on create, `200` when returning an existing chat.
+- `GET /api/v1/conversations/:id/messages?limit=30&cursor=<seq>` — Backward cursor pagination (descending `seq`) for conversation members.
+- `GET /api/v1/conversations/:id/messages?limit=30&afterSeq=<seq>` — Forward catch-up recovery (ascending `seq`) after reconnect.
+- `POST /api/v1/messages` — Stores an opaque encrypted message envelope (`conversationId`, `clientMessageId`, `type`, `ciphertext`, `protocolVersion`, optional `expiresAt`). Strictly rejects unexpected plaintext fields (`text`, `body`, `content`, `plaintext`). Idempotent per `(senderId, senderDeviceId, clientMessageId)` and emits `message:new` to all participant devices.
+- `PATCH /api/v1/messages/:id/receipt` — Records idempotent, monotonic (`delivered` -> `read`) per-device receipt and notifies sender + recipient's other devices.
+
+> **Important:** Payload envelopes are treated as opaque client-encrypted data, **not** production Signal Protocol E2EE yet. Audited cryptographic integration is planned for Phase 06.
+
+## Socket.IO Realtime Events
+Pass JWT via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <accessToken>`. All mutating events verify conversation membership, active device/session state, strict Zod schemas, and per-device sliding-window rate limits.
+
+| Event | Direction | Purpose |
+| --- | --- | --- |
+| `message:send` | Client → Server (ack) | Send opaque encrypted envelope (idempotent) |
+| `message:new` | Server → Client | Multi-device fanout to all participant devices |
+| `message:delivered` | Client ↔ Server (ack) | Record/broadcast idempotent delivery receipt |
+| `message:read` | Client ↔ Server (ack) | Record/broadcast idempotent read receipt |
+| `typing:start` / `typing:stop` | Client ↔ Server (ack) | Conversation-scoped typing indicator |
+| `sync:missed` | Client → Server (ack) | Fetch messages with `seq > afterSeq` after reconnect |

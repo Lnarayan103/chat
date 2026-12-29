@@ -11,7 +11,12 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRES_IN: z.string().default("15m"),
   JWT_REFRESH_EXPIRES_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   JWT_ISSUER: z.string().default("narayan-chat"),
-  JWT_AUDIENCE: z.string().default("narayan-chat-clients")
+  JWT_AUDIENCE: z.string().default("narayan-chat-clients"),
+  REDIS_URL: z.string().url().optional(),
+  SOCKET_REDIS_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true")
 });
 
 const parsed = envSchema.safeParse(process.env);

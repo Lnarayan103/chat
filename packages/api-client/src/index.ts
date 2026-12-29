@@ -1,12 +1,20 @@
 import type {
   ApiErrorResponse,
   AuthSessionResponse,
+  ConversationDTO,
+  CreatePrivateConversationInput,
   DeviceDTO,
   LoginInput,
   LogoutInput,
+  MessageReceiptDTO,
+  MessageReceiptInput,
+  MessagesQueryInput,
+  PaginatedMessagesResponse,
   PublicUserDTO,
   RefreshTokenInput,
   RegisterInput,
+  SendMessageInput,
+  SendMessageResponse,
   UpdateProfileInput
 } from "@narayan-chat/shared";
 
@@ -151,5 +159,47 @@ export class NarayanApiClient {
     return this.request<void>(`/users/me/devices/${encodeURIComponent(deviceId)}`, {
       method: "DELETE"
     });
+  }
+
+  listConversations() {
+    return this.request<{ conversations: ConversationDTO[] }>("/conversations", {
+      method: "GET"
+    });
+  }
+
+  createPrivateConversation(payload: CreatePrivateConversationInput) {
+    return this.request<{ conversation: ConversationDTO; created: boolean }>("/conversations", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  listMessages(conversationId: string, query: Partial<MessagesQueryInput> = {}) {
+    const qs = new URLSearchParams();
+    if (query.cursor !== undefined) qs.set("cursor", String(query.cursor));
+    if (query.afterSeq !== undefined) qs.set("afterSeq", String(query.afterSeq));
+    if (query.limit !== undefined) qs.set("limit", String(query.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request<PaginatedMessagesResponse>(
+      `/conversations/${encodeURIComponent(conversationId)}/messages${suffix}`,
+      { method: "GET" }
+    );
+  }
+
+  sendMessage(payload: SendMessageInput) {
+    return this.request<SendMessageResponse>("/messages", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+  }
+
+  updateReceipt(messageId: string, payload: MessageReceiptInput) {
+    return this.request<{ receipt: MessageReceiptDTO }>(
+      `/messages/${encodeURIComponent(messageId)}/receipt`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload)
+      }
+    );
   }
 }

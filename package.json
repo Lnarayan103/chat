@@ -15,6 +15,9 @@
     "build:packages": "pnpm --filter \"./packages/*\" build",
     "build:server": "pnpm --filter @narayan-chat/server build",
     "typecheck": "pnpm -r typecheck",
+    "test:unit": "pnpm --filter @narayan-chat/server test:unit",
+    "test:integration": "pnpm --filter @narayan-chat/server test:integration",
+    "test": "pnpm test:unit && pnpm test:integration",
     "infra:up": "docker compose up -d mongodb redis minio",
     "infra:down": "docker compose down"
   }

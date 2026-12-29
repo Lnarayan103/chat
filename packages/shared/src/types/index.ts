@@ -44,14 +44,26 @@ export interface AuthSessionResponse {
   tokens: AuthTokenPair;
 }
 
+export interface ConversationMemberDTO {
+  conversationId: string;
+  userId: string;
+  role: GroupRole;
+  joinedAt: string;
+  lastDeliveredSeq: number;
+  lastReadSeq: number;
+}
+
 export interface ConversationDTO {
   id: string;
   type: ConversationType;
   participants: string[];
+  participantProfiles?: PublicUserDTO[];
   title?: string | null;
   avatar?: string | null;
   lastMessageAt: string | null;
+  lastMessageSeq: number;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface GroupMemberDTO {
@@ -61,16 +73,54 @@ export interface GroupMemberDTO {
   joinedAt: string;
 }
 
+export interface MessageReceiptDTO {
+  messageId: string;
+  conversationId: string;
+  recipientUserId: string;
+  recipientDeviceId: string;
+  status: "delivered" | "read";
+  deliveredAt: string | null;
+  readAt: string | null;
+}
+
 export interface EncryptedMessageDTO {
   id: string;
   conversationId: string;
   senderId: string;
-  deviceId: string;
+  senderDeviceId: string;
+  clientMessageId: string;
+  seq: number;
   type: MessageType;
   ciphertext: string;
   protocolVersion: number;
   createdAt: string;
   expiresAt: string | null;
+}
+
+export interface SendMessageResponse {
+  message: EncryptedMessageDTO;
+  duplicate: boolean;
+}
+
+export interface PaginatedMessagesResponse {
+  messages: EncryptedMessageDTO[];
+  nextCursor: number | null;
+  hasMore: boolean;
+  lastMessageSeq: number;
+}
+
+export interface SocketAckError {
+  code: string;
+  message: string;
+  details?: unknown;
+}
+
+export type SocketAck<T> = { ok: true; data: T } | { ok: false; error: SocketAckError };
+
+export interface TypingEventPayload {
+  conversationId: string;
+  userId: string;
+  deviceId: string;
 }
 
 export interface AttachmentDTO {

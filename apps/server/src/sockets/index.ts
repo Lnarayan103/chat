@@ -1,10 +1,32 @@
 import type { Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
+import {
+  SOCKET_EVENTS,
+  sendMessageSchema,
+  socketReceiptSchema,
+  syncMissedSchema,
+  typingEventSchema,
+  type EncryptedMessageDTO,
+  type MessageReceiptDTO,
+  type PaginatedMessagesResponse,
+  type SendMessageResponse,
+  type SocketAck,
+  type TypingEventPayload
+} from "@narayan-chat/shared";
 import { env } from "../config/env.js";
 import { verifyAccessToken } from "../utils/crypto.js";
+import { AppError } from "../utils/errors.js";
+import { SlidingWindowRateLimiter } from "../utils/rateLimiter.js";
 import { DeviceModel } from "../modules/devices/device.model.js";
 import { SessionModel } from "../modules/auth/session.model.js";
 import { UserModel } from "../modules/users/user.model.js";
+import { ensureConversationMembership } from "../modules/conversations/conversations.service.js";
+import {
+  listConversationMessages,
+  recordMessageReceipt,
+  sendEncryptedMessage
+} from "../modules/messages/messages.service.js";
+import { attachRedisAdapter, type RedisAdapterHandle } from "./redisAdapter.js";
 
 export interface SocketAuthData {
   userId: string;
@@ -13,7 +35,16 @@ export interface SocketAuthData {
   sessionId: string;
 }
 
+export interface SocketServerOptions {
+  messageRateLimit?: { maxEvents: number; windowMs: number };
+  typingRateLimit?: { maxEvents: number; windowMs: number };
+  receiptRateLimit?: { maxEvents: number; windowMs: number };
+  enableRedisAdapter?: boolean;
+  redisUrl?: string;
+}
+
 let ioInstance: Server | null = null;
+let redisHandle: RedisAdapterHandle | null = null;
 
 function extractHandshakeToken(socket: Socket): string | null {
   const authToken = socket.handshake.auth?.token;
@@ -29,13 +60,82 @@ function extractHandshakeToken(socket: Socket): string | null {
   return null;
 }
 
-export function initSocketServer(httpServer: HttpServer): Server {
+async function assertDeviceAndSessionActive(auth: SocketAuthData): Promise<void> {
+  const [user, device, session] = await Promise.all([
+    UserModel.findById(auth.userId).select("_id status").lean(),
+    DeviceModel.findOne({ _id: auth.deviceDocId, userId: auth.userId })
+      .select("_id revoked")
+      .lean(),
+    SessionModel.findOne({ _id: auth.sessionId, userId: auth.userId, revokedAt: null })
+      .select("_id expiresAt")
+      .lean()
+  ]);
+
+  if (!user || user.status !== "active") {
+    throw new AppError(401, "UNAUTHORIZED", "Account unavailable");
+  }
+
+  if (!device || device.revoked) {
+    throw new AppError(401, "DEVICE_REVOKED", "Device has been revoked");
+  }
+
+  if (!session || session.expiresAt.getTime() <= Date.now()) {
+    throw new AppError(401, "SESSION_REVOKED", "Session expired or revoked");
+  }
+}
+
+function toAckError(err: unknown): SocketAck<never> {
+  if (err instanceof AppError) {
+    return {
+      ok: false,
+      error: {
+        code: err.code,
+        message: err.message,
+        ...(err.details !== undefined ? { details: err.details } : {})
+      }
+    };
+  }
+  return {
+    ok: false,
+    error: {
+      code: "INTERNAL_ERROR",
+      message: "An unexpected error occurred"
+    }
+  };
+}
+
+function replyAck<T>(ack: unknown, payload: SocketAck<T>): void {
+  if (typeof ack === "function") {
+    ack(payload);
+  }
+}
+
+export async function initSocketServer(
+  httpServer: HttpServer,
+  options: SocketServerOptions = {}
+): Promise<Server> {
   const io = new Server(httpServer, {
     cors: {
       origin: env.allowedOrigins,
       methods: ["GET", "POST"]
     }
   });
+
+  const useRedis = options.enableRedisAdapter ?? env.SOCKET_REDIS_ENABLED;
+  const redisUrl = options.redisUrl ?? env.REDIS_URL;
+  if (useRedis && redisUrl) {
+    redisHandle = await attachRedisAdapter(io, redisUrl);
+  }
+
+  const messageLimiter = new SlidingWindowRateLimiter(
+    options.messageRateLimit ?? { maxEvents: 60, windowMs: 60_000 }
+  );
+  const typingLimiter = new SlidingWindowRateLimiter(
+    options.typingRateLimit ?? { maxEvents: 30, windowMs: 10_000 }
+  );
+  const receiptLimiter = new SlidingWindowRateLimiter(
+    options.receiptRateLimit ?? { maxEvents: 120, windowMs: 60_000 }
+  );
 
   io.use(async (socket, next) => {
     try {
@@ -46,30 +146,6 @@ export function initSocketServer(httpServer: HttpServer): Server {
       }
 
       const payload = verifyAccessToken(token);
-
-      const [user, device, session] = await Promise.all([
-        UserModel.findById(payload.sub).select("_id status").lean(),
-        DeviceModel.findOne({ _id: payload.did, userId: payload.sub }).select("_id revoked").lean(),
-        SessionModel.findOne({ _id: payload.sid, userId: payload.sub, revokedAt: null })
-          .select("_id expiresAt")
-          .lean()
-      ]);
-
-      if (!user || user.status !== "active") {
-        next(new Error("UNAUTHORIZED: Account unavailable"));
-        return;
-      }
-
-      if (!device || device.revoked) {
-        next(new Error("DEVICE_REVOKED: Device has been revoked"));
-        return;
-      }
-
-      if (!session || session.expiresAt.getTime() <= Date.now()) {
-        next(new Error("SESSION_REVOKED: Session expired or revoked"));
-        return;
-      }
-
       const authData: SocketAuthData = {
         userId: payload.sub,
         deviceDocId: payload.did,
@@ -77,20 +153,223 @@ export function initSocketServer(httpServer: HttpServer): Server {
         sessionId: payload.sid
       };
 
+      await assertDeviceAndSessionActive(authData);
+
       socket.data.auth = authData;
       next();
-    } catch {
+    } catch (err) {
+      if (err instanceof AppError) {
+        next(new Error(`${err.code}: ${err.message}`));
+        return;
+      }
       next(new Error("UNAUTHORIZED: Invalid access token"));
     }
   });
 
   io.on("connection", (socket) => {
     const auth = socket.data.auth as SocketAuthData;
+    const rateKey = `${auth.userId}:${auth.deviceId}`;
+
+    // Multi-device user room + exact device room for immediate revocation disconnect
     void socket.join(`user:${auth.userId}`);
     void socket.join(`device:${auth.userId}:${auth.deviceId}`);
 
+    socket.on(SOCKET_EVENTS.MESSAGE_SEND, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        if (!messageLimiter.allow(rateKey)) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "RATE_LIMITED", message: "Too many messages sent, please slow down" }
+          });
+          return;
+        }
+
+        await assertDeviceAndSessionActive(auth);
+
+        const parsed = sendMessageSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Invalid message envelope",
+              details: parsed.error.flatten().fieldErrors
+            }
+          });
+          return;
+        }
+
+        const result = await sendEncryptedMessage(auth.userId, auth.deviceId, parsed.data);
+
+        if (!result.duplicate) {
+          emitNewMessage(result.participantIds, result.message);
+        }
+
+        replyAck<SendMessageResponse>(ack, {
+          ok: true,
+          data: {
+            message: result.message,
+            duplicate: result.duplicate
+          }
+        });
+      } catch (err) {
+        if (err instanceof AppError && err.code === "DEVICE_REVOKED") {
+          socket.disconnect(true);
+        }
+        replyAck(ack, toAckError(err));
+      }
+    });
+
+    const handleReceipt = async (
+      status: "delivered" | "read",
+      rawPayload: unknown,
+      ack?: unknown
+    ) => {
+      try {
+        if (!receiptLimiter.allow(rateKey)) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "RATE_LIMITED", message: "Too many receipt updates, please slow down" }
+          });
+          return;
+        }
+
+        await assertDeviceAndSessionActive(auth);
+
+        const parsed = socketReceiptSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Invalid receipt payload",
+              details: parsed.error.flatten().fieldErrors
+            }
+          });
+          return;
+        }
+
+        const result = await recordMessageReceipt(
+          auth.userId,
+          auth.deviceId,
+          parsed.data.messageId,
+          status
+        );
+
+        if (result.changed) {
+          emitReceiptUpdate(result.senderId, result.receipt);
+        }
+
+        replyAck<MessageReceiptDTO>(ack, { ok: true, data: result.receipt });
+      } catch (err) {
+        if (err instanceof AppError && err.code === "DEVICE_REVOKED") {
+          socket.disconnect(true);
+        }
+        replyAck(ack, toAckError(err));
+      }
+    };
+
+    socket.on(SOCKET_EVENTS.MESSAGE_DELIVERED, (rawPayload: unknown, ack?: unknown) => {
+      void handleReceipt("delivered", rawPayload, ack);
+    });
+
+    socket.on(SOCKET_EVENTS.MESSAGE_READ, (rawPayload: unknown, ack?: unknown) => {
+      void handleReceipt("read", rawPayload, ack);
+    });
+
+    const handleTyping = async (
+      eventName: typeof SOCKET_EVENTS.TYPING_START | typeof SOCKET_EVENTS.TYPING_STOP,
+      rawPayload: unknown,
+      ack?: unknown
+    ) => {
+      try {
+        if (!typingLimiter.allow(rateKey)) {
+          replyAck(ack, {
+            ok: false,
+            error: { code: "RATE_LIMITED", message: "Too many typing events" }
+          });
+          return;
+        }
+
+        const parsed = typingEventSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Invalid typing payload",
+              details: parsed.error.flatten().fieldErrors
+            }
+          });
+          return;
+        }
+
+        const conversation = await ensureConversationMembership(
+          parsed.data.conversationId,
+          auth.userId
+        );
+
+        const typingPayload: TypingEventPayload = {
+          conversationId: parsed.data.conversationId,
+          userId: auth.userId,
+          deviceId: auth.deviceId
+        };
+
+        for (const participantId of conversation.participants) {
+          const targetId = participantId.toString();
+          if (targetId === auth.userId) {
+            continue;
+          }
+          io.to(`user:${targetId}`).emit(eventName, typingPayload);
+        }
+
+        replyAck(ack, { ok: true, data: typingPayload });
+      } catch (err) {
+        replyAck(ack, toAckError(err));
+      }
+    };
+
+    socket.on(SOCKET_EVENTS.TYPING_START, (rawPayload: unknown, ack?: unknown) => {
+      void handleTyping(SOCKET_EVENTS.TYPING_START, rawPayload, ack);
+    });
+
+    socket.on(SOCKET_EVENTS.TYPING_STOP, (rawPayload: unknown, ack?: unknown) => {
+      void handleTyping(SOCKET_EVENTS.TYPING_STOP, rawPayload, ack);
+    });
+
+    socket.on(SOCKET_EVENTS.SYNC_MISSED, async (rawPayload: unknown, ack?: unknown) => {
+      try {
+        await assertDeviceAndSessionActive(auth);
+
+        const parsed = syncMissedSchema.safeParse(rawPayload);
+        if (!parsed.success) {
+          replyAck(ack, {
+            ok: false,
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Invalid sync query",
+              details: parsed.error.flatten().fieldErrors
+            }
+          });
+          return;
+        }
+
+        const missed = await listConversationMessages(auth.userId, parsed.data.conversationId, {
+          afterSeq: parsed.data.afterSeq,
+          limit: parsed.data.limit
+        });
+
+        replyAck<PaginatedMessagesResponse>(ack, { ok: true, data: missed });
+      } catch (err) {
+        if (err instanceof AppError && err.code === "DEVICE_REVOKED") {
+          socket.disconnect(true);
+        }
+        replyAck(ack, toAckError(err));
+      }
+    });
+
     socket.on("disconnect", () => {
-      // Presence broadcasts and Redis adapter scaling will be wired in Phase 05.
+      // Presence broadcasting via Redis will be expanded in later phases.
     });
   });
 
@@ -98,11 +377,46 @@ export function initSocketServer(httpServer: HttpServer): Server {
   return io;
 }
 
+export function emitNewMessage(participantIds: string[], message: EncryptedMessageDTO): void {
+  if (!ioInstance) {
+    return;
+  }
+  const uniqueUsers = Array.from(new Set(participantIds));
+  for (const userId of uniqueUsers) {
+    ioInstance.to(`user:${userId}`).emit(SOCKET_EVENTS.MESSAGE_NEW, message);
+  }
+}
+
+export function emitReceiptUpdate(senderId: string, receipt: MessageReceiptDTO): void {
+  if (!ioInstance) {
+    return;
+  }
+  const eventName =
+    receipt.status === "read" ? SOCKET_EVENTS.MESSAGE_READ : SOCKET_EVENTS.MESSAGE_DELIVERED;
+  const targets = Array.from(new Set([senderId, receipt.recipientUserId]));
+  for (const userId of targets) {
+    ioInstance.to(`user:${userId}`).emit(eventName, receipt);
+  }
+}
+
 export function disconnectDeviceSockets(userId: string, deviceId: string): void {
   if (!ioInstance) {
     return;
   }
   ioInstance.in(`device:${userId}:${deviceId}`).disconnectSockets(true);
+}
+
+export async function closeSocketServer(): Promise<void> {
+  if (ioInstance) {
+    await new Promise<void>((resolve) => {
+      ioInstance?.close(() => resolve());
+    });
+    ioInstance = null;
+  }
+  if (redisHandle) {
+    await redisHandle.close();
+    redisHandle = null;
+  }
 }
 
 export function getSocketServer(): Server | null {
