@@ -1,0 +1,143 @@
+import mongoose, { type InferSchemaType, type HydratedDocument } from "mongoose";
+import { type CallRecordDTO } from "@narayan-chat/shared";
+declare const callSchema: mongoose.Schema<any, mongoose.Model<any, any, any, any, any, any>, {}, {}, {}, {}, {
+    collection: string;
+    timestamps: true;
+}, {
+    status: "failed" | "initiating" | "ringing" | "accepted" | "rejected" | "canceled" | "ended" | "missed" | "busy" | "timeout" | "declined";
+    type: "video" | "audio";
+    conversationId: mongoose.Types.ObjectId;
+    clientCallId: string;
+    callerId: mongoose.Types.ObjectId;
+    callerDeviceId: string;
+    calleeId: mongoose.Types.ObjectId;
+    missed: boolean;
+    startedAt: NativeDate;
+    ringExpiresAt: NativeDate;
+    durationSeconds: number;
+    calleeDeviceId?: string | null | undefined;
+    acceptedAt?: NativeDate | null | undefined;
+    endedAt?: NativeDate | null | undefined;
+    endReason?: "device_revoked" | "rejected" | "canceled" | "busy" | "timeout" | "hangup" | "disconnect" | "ice_failed" | "security_mismatch" | "answered_elsewhere" | null | undefined;
+    endedByUserId?: mongoose.Types.ObjectId | null | undefined;
+    endedByDeviceId?: string | null | undefined;
+    callerDtlsFingerprint?: string | null | undefined;
+    calleeDtlsFingerprint?: string | null | undefined;
+} & mongoose.DefaultTimestampProps, mongoose.Document<unknown, {}, mongoose.FlatRecord<{
+    status: "failed" | "initiating" | "ringing" | "accepted" | "rejected" | "canceled" | "ended" | "missed" | "busy" | "timeout" | "declined";
+    type: "video" | "audio";
+    conversationId: mongoose.Types.ObjectId;
+    clientCallId: string;
+    callerId: mongoose.Types.ObjectId;
+    callerDeviceId: string;
+    calleeId: mongoose.Types.ObjectId;
+    missed: boolean;
+    startedAt: NativeDate;
+    ringExpiresAt: NativeDate;
+    durationSeconds: number;
+    calleeDeviceId?: string | null | undefined;
+    acceptedAt?: NativeDate | null | undefined;
+    endedAt?: NativeDate | null | undefined;
+    endReason?: "device_revoked" | "rejected" | "canceled" | "busy" | "timeout" | "hangup" | "disconnect" | "ice_failed" | "security_mismatch" | "answered_elsewhere" | null | undefined;
+    endedByUserId?: mongoose.Types.ObjectId | null | undefined;
+    endedByDeviceId?: string | null | undefined;
+    callerDtlsFingerprint?: string | null | undefined;
+    calleeDtlsFingerprint?: string | null | undefined;
+} & mongoose.DefaultTimestampProps>, {}, mongoose.MergeType<mongoose.DefaultSchemaOptions, {
+    collection: string;
+    timestamps: true;
+}>> & mongoose.FlatRecord<{
+    status: "failed" | "initiating" | "ringing" | "accepted" | "rejected" | "canceled" | "ended" | "missed" | "busy" | "timeout" | "declined";
+    type: "video" | "audio";
+    conversationId: mongoose.Types.ObjectId;
+    clientCallId: string;
+    callerId: mongoose.Types.ObjectId;
+    callerDeviceId: string;
+    calleeId: mongoose.Types.ObjectId;
+    missed: boolean;
+    startedAt: NativeDate;
+    ringExpiresAt: NativeDate;
+    durationSeconds: number;
+    calleeDeviceId?: string | null | undefined;
+    acceptedAt?: NativeDate | null | undefined;
+    endedAt?: NativeDate | null | undefined;
+    endReason?: "device_revoked" | "rejected" | "canceled" | "busy" | "timeout" | "hangup" | "disconnect" | "ice_failed" | "security_mismatch" | "answered_elsewhere" | null | undefined;
+    endedByUserId?: mongoose.Types.ObjectId | null | undefined;
+    endedByDeviceId?: string | null | undefined;
+    callerDtlsFingerprint?: string | null | undefined;
+    calleeDtlsFingerprint?: string | null | undefined;
+} & mongoose.DefaultTimestampProps> & {
+    _id: mongoose.Types.ObjectId;
+} & {
+    __v: number;
+}>;
+export type CallSchemaType = InferSchemaType<typeof callSchema>;
+export type CallDocument = HydratedDocument<CallSchemaType>;
+export declare const CallModel: mongoose.Model<{
+    status: "failed" | "initiating" | "ringing" | "accepted" | "rejected" | "canceled" | "ended" | "missed" | "busy" | "timeout" | "declined";
+    type: "video" | "audio";
+    conversationId: mongoose.Types.ObjectId;
+    clientCallId: string;
+    callerId: mongoose.Types.ObjectId;
+    callerDeviceId: string;
+    calleeId: mongoose.Types.ObjectId;
+    missed: boolean;
+    startedAt: NativeDate;
+    ringExpiresAt: NativeDate;
+    durationSeconds: number;
+    calleeDeviceId?: string | null | undefined;
+    acceptedAt?: NativeDate | null | undefined;
+    endedAt?: NativeDate | null | undefined;
+    endReason?: "device_revoked" | "rejected" | "canceled" | "busy" | "timeout" | "hangup" | "disconnect" | "ice_failed" | "security_mismatch" | "answered_elsewhere" | null | undefined;
+    endedByUserId?: mongoose.Types.ObjectId | null | undefined;
+    endedByDeviceId?: string | null | undefined;
+    callerDtlsFingerprint?: string | null | undefined;
+    calleeDtlsFingerprint?: string | null | undefined;
+} & mongoose.DefaultTimestampProps, {}, {}, {}, mongoose.Document<unknown, {}, {
+    status: "failed" | "initiating" | "ringing" | "accepted" | "rejected" | "canceled" | "ended" | "missed" | "busy" | "timeout" | "declined";
+    type: "video" | "audio";
+    conversationId: mongoose.Types.ObjectId;
+    clientCallId: string;
+    callerId: mongoose.Types.ObjectId;
+    callerDeviceId: string;
+    calleeId: mongoose.Types.ObjectId;
+    missed: boolean;
+    startedAt: NativeDate;
+    ringExpiresAt: NativeDate;
+    durationSeconds: number;
+    calleeDeviceId?: string | null | undefined;
+    acceptedAt?: NativeDate | null | undefined;
+    endedAt?: NativeDate | null | undefined;
+    endReason?: "device_revoked" | "rejected" | "canceled" | "busy" | "timeout" | "hangup" | "disconnect" | "ice_failed" | "security_mismatch" | "answered_elsewhere" | null | undefined;
+    endedByUserId?: mongoose.Types.ObjectId | null | undefined;
+    endedByDeviceId?: string | null | undefined;
+    callerDtlsFingerprint?: string | null | undefined;
+    calleeDtlsFingerprint?: string | null | undefined;
+} & mongoose.DefaultTimestampProps, {}, {}> & {
+    status: "failed" | "initiating" | "ringing" | "accepted" | "rejected" | "canceled" | "ended" | "missed" | "busy" | "timeout" | "declined";
+    type: "video" | "audio";
+    conversationId: mongoose.Types.ObjectId;
+    clientCallId: string;
+    callerId: mongoose.Types.ObjectId;
+    callerDeviceId: string;
+    calleeId: mongoose.Types.ObjectId;
+    missed: boolean;
+    startedAt: NativeDate;
+    ringExpiresAt: NativeDate;
+    durationSeconds: number;
+    calleeDeviceId?: string | null | undefined;
+    acceptedAt?: NativeDate | null | undefined;
+    endedAt?: NativeDate | null | undefined;
+    endReason?: "device_revoked" | "rejected" | "canceled" | "busy" | "timeout" | "hangup" | "disconnect" | "ice_failed" | "security_mismatch" | "answered_elsewhere" | null | undefined;
+    endedByUserId?: mongoose.Types.ObjectId | null | undefined;
+    endedByDeviceId?: string | null | undefined;
+    callerDtlsFingerprint?: string | null | undefined;
+    calleeDtlsFingerprint?: string | null | undefined;
+} & mongoose.DefaultTimestampProps & {
+    _id: mongoose.Types.ObjectId;
+} & {
+    __v: number;
+}, any>;
+export declare function toCallRecordDTO(doc: CallDocument): CallRecordDTO;
+export {};
+//# sourceMappingURL=call.model.d.ts.map

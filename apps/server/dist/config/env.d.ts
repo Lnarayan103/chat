@@ -1,0 +1,36 @@
+import "dotenv/config";
+export declare const env: {
+    allowedOrigins: string[];
+    NODE_ENV: "development" | "test" | "production";
+    PORT: number;
+    TRUST_PROXY: number | boolean;
+    CLIENT_ORIGIN: string;
+    MONGODB_URI: string;
+    JWT_ACCESS_SECRET: string;
+    JWT_REFRESH_SECRET: string;
+    JWT_ACCESS_EXPIRES_IN: string;
+    JWT_REFRESH_EXPIRES_DAYS: number;
+    JWT_ISSUER: string;
+    JWT_AUDIENCE: string;
+    SOCKET_REDIS_ENABLED: boolean;
+    MINIO_ENDPOINT: string;
+    MINIO_PORT: number;
+    MINIO_USE_SSL: boolean;
+    MINIO_ROOT_USER: string;
+    MINIO_ROOT_PASSWORD: string;
+    MINIO_BUCKET: string;
+    MINIO_PRESIGN_EXPIRY_SECONDS: number;
+    STUN_URLS: string;
+    TURN_URLS: string;
+    TURN_CREDENTIAL_TTL_SECONDS: number;
+    TURN_REALM: string;
+    CALL_RING_TIMEOUT_SECONDS: number;
+    BACKUP_RETENTION_DAYS: number;
+    BACKUP_DIR: string;
+    MAINTENANCE_WORKER_ENABLED: boolean;
+    MAINTENANCE_INTERVAL_MINUTES: number;
+    REDIS_URL?: string | undefined;
+    TURN_STATIC_AUTH_SECRET?: string | undefined;
+    COOKIE_SECURE?: boolean | undefined;
+};
+//# sourceMappingURL=env.d.ts.map
