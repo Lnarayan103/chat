@@ -4,6 +4,16 @@ import { z } from "zod";
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+  TRUST_PROXY: z
+    .string()
+    .default("false")
+    .transform((v): boolean | number => {
+      const norm = v.trim().toLowerCase();
+      if (norm === "true") return true;
+      if (norm === "false" || norm === "" || norm === "0") return false;
+      const hops = Number.parseInt(norm, 10);
+      return Number.isInteger(hops) && hops > 0 ? hops : false;
+    }),
   CLIENT_ORIGIN: z.string().default("http://localhost:5173,http://localhost:8081"),
   MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),

@@ -1,6 +1,7 @@
 import React from "react";
 import { ChatPane } from "./components/ChatPane";
 import { DevicesView } from "./components/DevicesView";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { PrivacyView } from "./components/PrivacyView";
 import { Sidebar } from "./components/Sidebar";
 import { AuthPage } from "./pages/AuthPage";
@@ -32,8 +33,10 @@ function WorkspaceShell() {
 
 export function App() {
   return (
-    <AppProvider>
-      <WorkspaceShell />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <WorkspaceShell />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

@@ -20,6 +20,7 @@ import {
   createPresignedDownloadUrl,
   createPresignedUploadUrl,
   deleteStoredObject,
+  ensureMediaBucket,
   statStoredObject
 } from "./minio.service.js";
 
@@ -108,6 +109,9 @@ export async function requestMediaUploadUrl(
     };
   }
 
+  // Fail fast with 503 before inserting a pending DB row when object storage is offline
+  await ensureMediaBucket();
+
   const storageKey = `${input.category}/${crypto.randomUUID()}`;
   const attachment = await AttachmentModel.create({
     ownerId,
@@ -126,7 +130,13 @@ export async function requestMediaUploadUrl(
     uploadExpiresAt
   });
 
-  const uploadUrl = await createPresignedUploadUrl(storageKey, expirySeconds);
+  let uploadUrl: string;
+  try {
+    uploadUrl = await createPresignedUploadUrl(storageKey, expirySeconds);
+  } catch (err) {
+    await AttachmentModel.deleteOne({ _id: attachment._id }).catch(() => undefined);
+    throw err;
+  }
 
   return {
     attachment: toAttachmentRecordDTO(attachment),

@@ -422,20 +422,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     socket.on(SOCKET_EVENTS.MESSAGE_NEW, (msg: EncryptedMessageDTO) => {
       void (async () => {
-        const plain =
-          msg.senderId === session.user.id
-            ? plaintextCacheRef.current.get(msg.clientMessageId) ?? null
-            : await mgr.decryptPrivateMessage(msg);
-        upsertPrivateMessage(msg, plain);
-        void refreshLists();
+        try {
+          const plain =
+            msg.senderId === session.user.id
+              ? plaintextCacheRef.current.get(msg.clientMessageId) ?? null
+              : await mgr.decryptPrivateMessage(msg);
+          upsertPrivateMessage(msg, plain);
+          void refreshLists().catch(() => undefined);
 
-        if (msg.senderId !== session.user.id) {
-          const active = selectedThreadRef.current;
-          const isOpen = active?.kind === "private" && active.id === msg.conversationId;
-          socket.emit(SOCKET_EVENTS.MESSAGE_DELIVERED, { messageId: msg.id });
-          if (isOpen) {
-            socket.emit(SOCKET_EVENTS.MESSAGE_READ, { messageId: msg.id });
+          if (msg.senderId !== session.user.id) {
+            const active = selectedThreadRef.current;
+            const isOpen = active?.kind === "private" && active.id === msg.conversationId;
+            socket.emit(SOCKET_EVENTS.MESSAGE_DELIVERED, { messageId: msg.id });
+            if (isOpen) {
+              socket.emit(SOCKET_EVENTS.MESSAGE_READ, { messageId: msg.id });
+            }
           }
+        } catch (err) {
+          console.error("Failed to handle incoming private message:", err);
         }
       })();
     });
@@ -472,36 +476,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     socket.on(SOCKET_EVENTS.GROUP_WELCOME_NEW, (welcome: GroupWelcomeDTO) => {
       void (async () => {
-        await mgr.joinFromWelcome(welcome);
-        await refreshLists();
+        try {
+          await mgr.joinFromWelcome(welcome);
+          await refreshLists();
+        } catch (err) {
+          console.error("Failed to process group welcome:", err);
+        }
       })();
     });
 
     socket.on(SOCKET_EVENTS.GROUP_COMMIT_NEW, (epoch: GroupEpochDTO) => {
       void (async () => {
-        const grp = groupsRef.current.find((g) => g.id === epoch.groupId);
-        if (grp) {
-          await mgr.applyGroupCommit(grp.mlsGroupId, epoch);
+        try {
+          const grp = groupsRef.current.find((g) => g.id === epoch.groupId);
+          if (grp) {
+            await mgr.applyGroupCommit(grp.mlsGroupId, epoch);
+          }
+          await refreshLists();
+        } catch (err) {
+          console.error("Failed to process group commit:", err);
         }
-        await refreshLists();
       })();
     });
 
     socket.on(SOCKET_EVENTS.GROUP_MESSAGE_NEW, (msg: GroupMessageDTO) => {
       void (async () => {
-        const grp = groupsRef.current.find((g) => g.id === msg.groupId);
-        const plain =
-          msg.senderId === session.user.id && msg.senderDeviceId === session.device.deviceId
-            ? plaintextCacheRef.current.get(msg.clientMessageId) ?? null
-            : grp
-              ? await mgr.decryptGroupMessage(grp.mlsGroupId, msg)
-              : null;
-        upsertGroupMessage(msg, plain);
+        try {
+          const grp = groupsRef.current.find((g) => g.id === msg.groupId);
+          const plain =
+            msg.senderId === session.user.id && msg.senderDeviceId === session.device.deviceId
+              ? plaintextCacheRef.current.get(msg.clientMessageId) ?? null
+              : grp
+                ? await mgr.decryptGroupMessage(grp.mlsGroupId, msg)
+                : null;
+          upsertGroupMessage(msg, plain);
+        } catch (err) {
+          console.error("Failed to handle incoming group message:", err);
+        }
       })();
     });
 
     socket.on(SOCKET_EVENTS.GROUP_EVENT_NEW, (_event: GroupEventDTO) => {
-      void refreshLists();
+      void refreshLists().catch(() => undefined);
     });
 
     socket.on(SOCKET_EVENTS.PRIVACY_SETTINGS_UPDATED, (settings: PrivacySettingsDTO) => {
@@ -511,12 +527,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     socket.on(SOCKET_EVENTS.SECURITY_EVENT_NEW, (event: DeviceSecurityEventDTO) => {
       setSecurityEvents((prev) => [event, ...prev.filter((e) => e.id !== event.id)].slice(0, 50));
       if (event.eventType === "device_unknown_alert" || event.eventType === "device_revoked" || event.eventType === "remote_logout") {
-        void refreshPrivacyAndSecurity();
+        void refreshPrivacyAndSecurity().catch(() => undefined);
       }
     });
 
     socket.on(SOCKET_EVENTS.SIGNAL_SESSION_RESET, (payload: { userId: string }) => {
-      void mgr.resetPeerSession(payload.userId);
+      void mgr.resetPeerSession(payload.userId).catch(() => undefined);
     });
 
     return () => {
@@ -617,10 +633,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (thread: SelectedThread) => {
       setSelectedThread(thread);
       if (thread) {
-        void loadThreadMessages(thread);
+        void loadThreadMessages(thread).catch((err) => {
+          if (err instanceof ApiClientError && err.status === 401) {
+            forceClearSession();
+            return;
+          }
+          setE2eeNote(err instanceof Error ? err.message : "Failed to load messages.");
+        });
       }
     },
-    [loadThreadMessages]
+    [loadThreadMessages, forceClearSession]
   );
 
   const login = useCallback(async (username: string, password: string, deviceName: string) => {

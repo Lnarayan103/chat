@@ -39,6 +39,15 @@ async function bootstrap(): Promise<void> {
 
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+  process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection:", reason);
+  });
+
+  process.on("uncaughtException", (err) => {
+    console.error("Uncaught exception, shutting down:", err);
+    shutdown("uncaughtException");
+  });
 }
 
 bootstrap().catch((err) => {

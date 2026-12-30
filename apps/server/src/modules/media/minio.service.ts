@@ -1,6 +1,42 @@
 import crypto from "node:crypto";
 import { Client as MinioClient } from "minio";
 import { env } from "../../config/env.js";
+import { AppError } from "../../utils/errors.js";
+
+const UNREACHABLE_CODES = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ECONNRESET"
+]);
+
+function isStorageConnectionError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = (err as { code?: unknown }).code;
+  if (typeof code === "string" && UNREACHABLE_CODES.has(code)) return true;
+  const cause = (err as { cause?: unknown }).cause;
+  if (cause && typeof cause === "object") {
+    const causeCode = (cause as { code?: unknown }).code;
+    if (typeof causeCode === "string" && UNREACHABLE_CODES.has(causeCode)) return true;
+  }
+  const errors = (err as { errors?: unknown }).errors;
+  if (Array.isArray(errors)) {
+    return errors.some((inner) => isStorageConnectionError(inner));
+  }
+  return false;
+}
+
+function wrapStorageError(err: unknown): never {
+  if (isStorageConnectionError(err)) {
+    throw new AppError(
+      503,
+      "STORAGE_UNAVAILABLE",
+      "Encrypted media storage (MinIO/RustFS) is currently unavailable"
+    );
+  }
+  throw err;
+}
 
 let client: MinioClient | null = null;
 let bucketReady = false;
@@ -23,11 +59,15 @@ export async function ensureMediaBucket(): Promise<void> {
     return;
   }
   const minio = getMinioClient();
-  const exists = await minio.bucketExists(env.MINIO_BUCKET);
-  if (!exists) {
-    await minio.makeBucket(env.MINIO_BUCKET);
+  try {
+    const exists = await minio.bucketExists(env.MINIO_BUCKET);
+    if (!exists) {
+      await minio.makeBucket(env.MINIO_BUCKET);
+    }
+    bucketReady = true;
+  } catch (err) {
+    wrapStorageError(err);
   }
-  bucketReady = true;
 }
 
 export async function createPresignedUploadUrl(
